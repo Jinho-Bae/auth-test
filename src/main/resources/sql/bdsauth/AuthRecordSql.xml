@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AuthRecordMapper">
+	<select id="selectAuthRecord" parameterType="woori.itgaudit.dto.AuthRecordCondition" resultType="woori.itgaudit.dto.AuthRecordResponse">
+		/* AuditMapper.selectAuthRecord */
+		SELECT
+			ROWNUM AS rn,
+			RES.*
+		FROM
+		(
+			SELECT
+				TO_CHAR(
+					TO_DATE(
+						substr( nvl(b.hst_dtm,''), 1, 8 ), 'YYYYMMDD'
+					), 'YYYY-MM-DD' 
+				) AS hstDtm,
+				nvl(e.user_dept_cd, '-') AS userDeptCd,
+				nvl(e.user_dept_nm, '-') AS userDeptNm,
+				b.user_id AS userId,
+				nvl(e.user_nm, '-') AS userNm,
+				d.menu_nm AS menuNmTop,
+				f.menu_nm AS menuNm,
+				CASE WHEN
+						hst_cud = 'C'
+					THEN
+						'부여'
+					ELSE
+						'회수'
+				END AS hstCud,
+				CASE WHEN
+						hst_cud = 'C'
+						THEN
+							CASE WHEN
+									b.sr_no = 'BATCH'
+									THEN '배치-신규직원'
+								WHEN
+									b.sr_no = '신규메뉴 생성'
+									THEN '배치-신규메뉴생성'
+								WHEN
+									b.sr_no = '비활성메뉴 활성화'
+									THEN '비활성메뉴활성화'
+								WHEN
+									b.sr_no = 'MAIL'
+									THEN '메일'
+								WHEN
+									(b.sr_no LIKE 'C%' OR b.sr_no LIKE 'R%' OR b.sr_no LIKE 'P%') AND LENGTH(b.sr_no) = 13
+									THEN b.sr_no
+								ELSE
+									'운영업무'
+							END
+					ELSE
+						CASE WHEN
+								e.user_nm IS NULL
+								THEN '배치-퇴사'
+							WHEN
+								b.sr_no = 'BATCH'
+								THEN '배치-장기미접속/부서이동'
+							WHEN
+								b.sr_no = '활성메뉴 비활성화'
+								THEN '활성메뉴비활성화'
+							WHEN
+								b.sr_no = 'MAIL'
+								THEN '메일'
+							WHEN
+								(b.sr_no LIKE 'C%' OR b.sr_no LIKE 'R%' OR b.sr_no LIKE 'P%') AND LENGTH(b.sr_no) = 13
+								THEN b.sr_no
+							ELSE
+								'운영업무'
+						END
+				END AS srNo
+			FROM
+				itg_menu_auth_hist b
+			INNER JOIN itg_menu d ON
+				b.app_cd = d.app_cd
+			AND
+				d.menu_cd = '000_000_000_000_000'
+			LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+			INNER JOIN itg_menu f ON
+			    b.app_cd = f.app_cd
+			AND
+			    b.menu_cd = f.menu_cd
+			WHERE
+				hst_cud IN ('C', 'D')
+			AND b.app_cd IN (
+				<foreach collection="appCdList" item="item" separator=",">
+					#{item}
+				</foreach>
+			)
+			<if test="srcFrom != null and srcFrom != ''">
+				AND substr( nvl(b.hst_dtm,''), 1, 8 )  <![CDATA[>=]]> #{srcFrom}
+			</if>
+			<if test="srcTo != null and srcTo != ''">
+				AND substr( nvl(b.hst_dtm,''), 1, 8 )  <![CDATA[<=]]> #{srcTo}
+			</if>
+			<if test="srcUserDeptCd != null and srcUserDeptCd != ''">
+				AND e.user_dept_cd LIKE '%'||#{srcUserDeptCd}||'%'
+			</if>
+			<if test="srcUserDeptNm != null and srcUserDeptNm != ''">
+				AND UPPER(e.user_dept_nm) LIKE UPPER('%'||#{srcUserDeptNm}||'%')
+			</if>
+			<if test="srcUserId != null and srcUserId != ''">
+				AND b.user_id LIKE '%'||#{srcUserId}||'%'
+			</if>
+			<if test="srcUserNm != null and srcUserNm != ''">
+				AND e.user_nm LIKE '%'||#{srcUserNm}||'%'
+			</if>
+			ORDER BY b.hst_dtm desc, b.app_cd, b.menu_cd, b.user_id
+		) RES
+		<if test="pageSize != null and pageSize != '' and pageNo != null and pageNo != ''">
+			OFFSET (#{pageSize} * (#{pageNo} - 1)) ROWS FETCH NEXT #{pageSize} ROWS ONLY
+		</if>
+	</select>
+	
+	<select id="selectAuthRecordCount" parameterType="woori.itgaudit.dto.AuthRecordCondition" resultType="int">
+		/* AuditMapper.selectAuthRecord */
+		SELECT
+			count(*)
+		FROM
+			itg_menu_auth_hist b
+		LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+		INNER JOIN itg_menu f ON
+		    b.app_cd = f.app_cd
+		AND
+		    b.menu_cd = f.menu_cd
+		WHERE
+			hst_cud IN ('C', 'D')
+		AND b.app_cd IN (
+			<foreach collection="appCdList" item="item" separator=",">
+				#{item}
+			</foreach>
+		)
+		<if test="srcFrom != null and srcFrom != ''">
+			AND substr( nvl(b.hst_dtm,''), 1, 8 )  <![CDATA[>=]]> #{srcFrom}
+		</if>
+		<if test="srcTo != null and srcTo != ''">
+			AND substr( nvl(b.hst_dtm,''), 1, 8 )  <![CDATA[<=]]> #{srcTo}
+		</if>
+		<if test="srcUserDeptCd != null and srcUserDeptCd != ''">
+			AND e.user_dept_cd LIKE '%'||#{srcUserDeptCd}||'%'
+		</if>
+		<if test="srcUserDeptNm != null and srcUserDeptNm != ''">
+			AND UPPER(e.user_dept_nm) LIKE UPPER('%'||#{srcUserDeptNm}||'%')
+		</if>
+		<if test="srcUserId != null and srcUserId != ''">
+			AND b.user_id LIKE '%'||#{srcUserId}||'%'
+		</if>
+		<if test="srcUserNm != null and srcUserNm != ''">
+			AND e.user_nm LIKE '%'||#{srcUserNm}||'%'
+		</if>
+		ORDER BY b.hst_dtm desc
+	</select>
+	
+	<select id="selectAuthRecordExcelList" parameterType="woori.itgaudit.dto.AuthRecordCondition" resultType="woori.itgaudit.dto.AuthRecordResponse">
+		/* AuditMapper.selectAuthRecord */
+		SELECT
+			ROWNUM AS rn,
+			RES.*
+		FROM
+		(
+			SELECT
+				TO_CHAR(
+					TO_DATE(
+						substr( nvl(b.hst_dtm,''), 1, 8 ), 'YYYYMMDD'
+					), 'YYYY-MM-DD' 
+				) AS hstDtm,
+				nvl(e.user_dept_cd, '-') AS userDeptCd,
+				nvl(e.user_dept_nm, '-') AS userDeptNm,
+				b.user_id AS userId,
+				nvl(e.user_nm, '-') AS userNm,
+				d.menu_nm AS menuNmTop,
+				f.menu_nm AS menuNm,
+				CASE WHEN
+						hst_cud = 'C'
+					THEN
+						'부여'
+					ELSE
+						'회수'
+				END AS hstCud,
+				CASE WHEN
+						hst_cud = 'C'
+						THEN
+							CASE WHEN
+									b.sr_no = 'BATCH'
+									THEN '배치-신규직원'
+								WHEN
+									b.sr_no = '신규메뉴 생성'
+									THEN '배치-신규메뉴생성'
+								WHEN
+									b.sr_no = '비활성메뉴 활성화'
+									THEN '비활성메뉴활성화'
+								WHEN
+									b.sr_no = 'MAIL'
+									THEN '메일'
+								WHEN
+									(b.sr_no LIKE 'C%' OR b.sr_no LIKE 'R%' OR b.sr_no LIKE 'P%') AND LENGTH(b.sr_no) = 13
+									THEN b.sr_no
+								ELSE
+									'운영업무'
+							END
+					ELSE
+						CASE WHEN
+								e.user_nm IS NULL
+								THEN '배치-퇴사'
+							WHEN
+								b.sr_no = 'BATCH'
+								THEN '배치-장기미접속/부서이동'
+							WHEN
+								b.sr_no = '활성메뉴 비활성화'
+								THEN '활성메뉴비활성화'
+							WHEN
+								b.sr_no = 'MAIL'
+								THEN '메일'
+							WHEN
+								(b.sr_no LIKE 'C%' OR b.sr_no LIKE 'R%' OR b.sr_no LIKE 'P%') AND LENGTH(b.sr_no) = 13
+								THEN b.sr_no
+							ELSE
+								'운영업무'
+						END
+				END AS srNo
+			FROM
+				itg_menu_auth_hist b
+			INNER JOIN itg_menu d ON
+				b.app_cd = d.app_cd
+			AND
+				d.menu_cd = '000_000_000_000_000'
+			LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+			INNER JOIN itg_menu f ON
+			    b.app_cd = f.app_cd
+			AND
+			    b.menu_cd = f.menu_cd
+			WHERE
+				hst_cud IN ('C', 'D')
+			AND b.app_cd IN (
+				<foreach collection="appCdList" item="item" separator=",">
+					#{item}
+				</foreach>
+			)
+			<if test="srcFrom != null and srcFrom != ''">
+				AND substr( nvl(b.hst_dtm,''), 1, 8 )  <![CDATA[>=]]> #{srcFrom}
+			</if>
+			<if test="srcTo != null and srcTo != ''">
+				AND substr( nvl(b.hst_dtm,''), 1, 8 )  <![CDATA[<=]]> #{srcTo}
+			</if>
+			<if test="srcUserDeptCd != null and srcUserDeptCd != ''">
+				AND e.user_dept_cd LIKE '%'||#{srcUserDeptCd}||'%'
+			</if>
+			<if test="srcUserDeptNm != null and srcUserDeptNm != ''">
+				AND UPPER(e.user_dept_nm) LIKE UPPER('%'||#{srcUserDeptNm}||'%')
+			</if>
+			<if test="srcUserId != null and srcUserId != ''">
+				AND b.user_id LIKE '%'||#{srcUserId}||'%'
+			</if>
+			<if test="srcUserNm != null and srcUserNm != ''">
+				AND e.user_nm LIKE '%'||#{srcUserNm}||'%'
+			</if>
+			ORDER BY b.hst_dtm desc, b.app_cd, b.menu_cd, b.user_id
+		) RES
+		<if test="offset != null and limit != null">
+			 OFFSET #{offset} ROWS FETCH FIRST #{limit} ROWS ONLY
+		</if>
+	</select>
+</mapper>

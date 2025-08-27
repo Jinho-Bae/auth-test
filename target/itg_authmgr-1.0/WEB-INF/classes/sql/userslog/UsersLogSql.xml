@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="UsersLogMapper">
+	<insert id="insertUsersLogNew" parameterType="woori.userslog.service.UsersLogServiceVO">
+		INSERT INTO ITG_USER_LOG (
+			ACCESS_DTM,
+			USER_ID, APP_CD, MENU_CD, 
+			LOG_DATE,
+			MENU_URL, 
+			MENU_NM,
+			USER_IP, REQ_URL
+		) VALUES (
+			TO_CHAR(SYSTIMESTAMP,'YYYYMMDDHH24MISSFF6'), 
+			#{userId}, #{appCd}, #{menuCd},
+			 SYSDATE,
+			(SELECT MENU_URL FROM ITG_MENU WHERE APP_CD = #{appCd} AND MENU_CD = #{menuCd}),
+			(SELECT MENU_NM FROM ITG_MENU WHERE APP_CD = #{appCd} AND MENU_CD = #{menuCd}),
+			#{userIp}, #{reqUrl}
+		)
+	</insert>	
+</mapper> 

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:p="http://www.springframework.org/schema/p"
+	   xmlns:context="http://www.springframework.org/schema/context"
+	   xmlns:tx="http://www.springframework.org/schema/tx"
+	   xmlns:task="http://www.springframework.org/schema/task"
+	   xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans-4.0.xsd
+		http://www.springframework.org/schema/aop http://www.springframework.org/schema/aop/spring-aop-4.0.xsd
+		http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context-4.0.xsd
+		http://www.springframework.org/schema/jee http://www.springframework.org/schema/jee/spring-jee-4.0.xsd
+		http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx-4.0.xsd
+		http://www.springframework.org/schema/task http://www.springframework.org/schema/task/spring-task-4.0.xsd">
+
+	<context:annotation-config/>
+
+	<!-- bigauthDS -->
+	<bean id="dataSourceForBdsauth" class="org.springframework.jndi.JndiObjectFactoryBean">
+		<property name="jndiName" value="bigauthDS"></property>
+		<property name="resourceRef" value="true"></property>
+	</bean>
+	<bean id="sqlSessionForBdsauth" class="org.mybatis.spring.SqlSessionFactoryBean">
+		<property name="dataSource" ref="dataSourceForBdsauth" />
+		<property name="mapperLocations">
+			<list>
+				<value>classpath:/sql/bdsauth/*.xml</value>
+				<value>classpath:/sql/userslog/*.xml</value>
+			</list>
+		</property>
+	</bean>
+	<bean id="txManagerForBdsauth" class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
+		<property name="dataSource" ref="dataSourceForBdsauth" />
+	</bean>
+ 	<tx:advice id="txAdviceForBdsauth" transaction-manager="txManagerForBdsauth">
+		<tx:attributes>
+			<tx:method name="*" rollback-for="Exception"/>
+		</tx:attributes>
+	</tx:advice>
+	<bean id="sqlSessionTemplateForBdsauth" class="org.mybatis.spring.SqlSessionTemplate">
+		<constructor-arg ref="sqlSessionForBdsauth" />
+	</bean>
+	<!-- //bigauthDS -->
+
+	<bean id="localeResolver" class="org.springframework.web.servlet.i18n.SessionLocaleResolver" >
+		<property name="defaultLocale" value="ko" />
+	</bean>
+
+	<context:component-scan base-package="woori"/>
+	<task:scheduler id="jobScheduler" pool-size="10"/>
+	<task:annotation-driven scheduler="jobScheduler"/>
+			
+</beans>

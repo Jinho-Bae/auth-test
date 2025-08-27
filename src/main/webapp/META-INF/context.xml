@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context antiResourceLocking="false" privileged="true" useHttpOnly="true">
+	<Resource
+		name="bigauthDS"
+		auth="Container"
+		type="javax.sql.DataSource"
+		username="IGBAPP"
+		password="AIAPPIGB12!"
+		driverClassName="oracle.jdbc.driver.OracleDriver"
+		url="jdbc:oracle:thin:@(DESCRIPTION=(FAILOVER=on)(ADDRESS=(PROTOCOL=tcp)(HOST=10.232.147.12)(PORT=4030))(ADDRESS=(PROTOCOL=tcp)(HOST=10.232.147.22)(PORT=4030))(CONNECT_DATA=(SERVICE_NAME = WDADW)))"
+		maxActive="8"
+		maxIdle="4"
+	/>
+</Context>

@@ -1,0 +1,541 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AuthMapper">
+	
+	<insert id="mergeAuthMultiForPerson" parameterType="woori.itgmenu.service.MenuAuthHstVO">
+		/* AuthMapper.mergeAuthMultiForPerson */
+		-- SET serveroutput ON;
+		DECLARE
+			AUTH_CNT NUMBER := 0;
+			INPUT_VIEW_AUTH_YN CONSTANT VARCHAR2(10) := #{viewAuthYn};
+			INPUT_EDIT_AUTH_YN CONSTANT VARCHAR2(10) := #{editAuthYn};
+			HST_CUD VARCHAR2(1) := '';
+			ORG_VIEW_AUTH_YN VARCHAR2(1);
+			ORG_EDIT_AUTH_YN VARCHAR2(1);
+			
+		BEGIN
+			<!-- 기존 권한데이터 count -->
+			SELECT COUNT(USER_ID) INTO AUTH_CNT FROM ITG_MENU_AUTH IMA WHERE IMA.APP_CD = #{appCd} AND IMA.MENU_CD = #{menuCd} AND IMA.USER_ID = #{userId} AND IMA.GRP_ID = #{grpId};
+			
+			<!-- case1 : 기존 권한데이터 존재함 -->
+			IF AUTH_CNT = 1 THEN
+				<!-- 기존 권한데이터의 VIEW권한,EDIT권한 추출 -->
+				SELECT VIEW_AUTH_YN, EDIT_AUTH_YN INTO ORG_VIEW_AUTH_YN, ORG_EDIT_AUTH_YN FROM ITG_MENU_AUTH IMA WHERE IMA.APP_CD = #{appCd} AND IMA.MENU_CD = #{menuCd} AND IMA.USER_ID = #{userId} AND IMA.GRP_ID = #{grpId};
+		    
+				IF INPUT_EDIT_AUTH_YN = 'Y' THEN
+					IF (ORG_VIEW_AUTH_YN = 'Y' AND ORG_EDIT_AUTH_YN = 'N') OR (ORG_VIEW_AUTH_YN = 'N' AND ORG_EDIT_AUTH_YN = 'N') THEN
+						HST_CUD := 'U';
+					END IF;			
+				ELSIF INPUT_VIEW_AUTH_YN = 'Y' AND INPUT_EDIT_AUTH_YN = 'N' THEN
+					IF ORG_VIEW_AUTH_YN = 'N' AND ORG_EDIT_AUTH_YN = 'N' THEN
+						HST_CUD := 'U';
+					END IF;
+				END IF;
+				
+				IF HST_CUD = 'U' THEN
+					UPDATE ITG_MENU_AUTH IMA
+					SET   IMA.AUTH_TGT = #{authTgt}
+						, IMA.VIEW_GRAY_YN = #{viewGrayYn}
+						, IMA.EDIT_GRAY_YN = #{editGrayYn}			
+						, IMA.VIEW_AUTH_YN = #{viewAuthYn}
+						, IMA.EDIT_AUTH_YN = #{editAuthYn}
+						, IMA.SR_NO = #{srNo}
+						, IMA.SR_DES = #{srDes}
+						, IMA.LST_CHG_ID = #{lstChgId}
+						, IMA.LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+					WHERE IMA.APP_CD = #{appCd} AND IMA.MENU_CD = #{menuCd} AND IMA.USER_ID = #{userId} AND IMA.GRP_ID = #{grpId};		
+				END IF;
+			
+			<!-- case2 : 기존 권한데이터 없음 -->
+			ELSE
+				<!-- 권한이 하나라도 체크되어 있는 데이터만 INSERT -->
+				IF INPUT_VIEW_AUTH_YN = 'Y' THEN
+					HST_CUD := 'C';
+					INSERT INTO ITG_MENU_AUTH (
+						  APP_CD
+						, MENU_CD
+						, USER_ID
+						, GRP_ID
+						, AUTH_TGT
+						, ADM_YN
+						, VIEW_GRAY_YN
+						, EDIT_GRAY_YN				
+						, VIEW_AUTH_YN
+						, EDIT_AUTH_YN
+						, SR_NO
+						, SR_DES
+						, FST_CRE_ID
+						, FST_CRE_DTM
+						, LST_CHG_ID
+						, LST_CHG_DTM
+					) VALUES (
+						  #{appCd}
+						, #{menuCd}
+						, #{userId}
+						, #{grpId}
+						, #{authTgt}
+						, 'N'
+						, #{viewGrayYn}
+						, #{editGrayYn}				
+						, #{viewAuthYn}
+						, #{editAuthYn}
+						, #{srNo}
+						, #{srDes}
+						, #{fstCreId}
+						, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+						, #{lstChgId}
+						, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+					);
+				END IF;
+			END IF;
+			
+			IF HST_CUD = 'U' OR HST_CUD = 'C' THEN
+				<!-- 사용자권한이력저장 -->
+				INSERT INTO ITG_MENU_AUTH_HIST
+				SELECT 
+					HST_CUD									AS HST_CUD,
+					#{hstId}								AS HST_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,			
+					#{appCd}								AS APP_CD,
+					#{menuCd}								AS MENU_CD,
+					#{userId}								AS USER_ID,
+					0										AS GRP_ID,
+					#{viewAuthYn}							AS VIEW_AUTH_YN,
+					#{editAuthYn}							AS EDIT_AUTH_YN,
+					#{srNo}									AS SR_NO,
+					#{srDes}								AS SR_DES
+				FROM DUAL;
+			END IF;
+			
+		END;		
+	</insert>	
+	
+	<select id="selectNewEmployeeList" parameterType="hashmap" resultType="string">
+		/* AuthMapper.selectNewEmployeeList */
+		SELECT
+		    USER_ID
+		FROM
+		    ITG_USERS
+		WHERE
+		        USER_DEPT_CD_PVDT IS NULL
+		    AND
+		        USER_TYPE != 'SS'
+		    AND
+		        user_id NOT IN (
+		            SELECT
+		                user_id
+		            FROM
+		                itg_menu_auth
+		            WHERE
+		                app_cd = #{app}
+		            GROUP BY
+		                user_id
+		        )
+	        AND
+				USER_COM_DIS = '우리은행'
+	</select>
+	
+	<select id="selectDeptMovedEmployeeList" parameterType="hashmap" resultType="string">
+		/* AuthMapper.selectDeptMovedEmployeeList */
+		SELECT
+		    ima.user_id	
+		FROM
+		    itg_menu_auth ima
+		    LEFT OUTER JOIN
+		    itg_users iu
+		    ON ima.user_id = iu.user_id
+		WHERE
+		        iu.user_dept_cd_pvdt != iu.user_dept_cd
+		    AND
+		        iu.user_type != 'SS'
+		    AND
+		        ima.app_cd = #{app}
+		    AND
+		        ima.menu_cd = '000_000_000_000_000'
+		    AND
+		        iu.user_com_dis = '우리은행'
+	</select>
+	
+	<select id="selectNotLoggedinEmployeeList" parameterType="hashmap" resultType="string">
+		/* AuthMapper.selectNotLoggedinEmployeeList */
+		SELECT ima.user_id
+		FROM
+		    itg_menu_auth ima
+		    LEFT OUTER JOIN (
+		        SELECT
+		            user_id,
+		            MAX(access_dtm) AS "MAX_LOG_DATE"
+		        FROM
+		            itg_user_log
+	            WHERE
+	            		app_cd = #{app}
+            	<if test="menu != null and menu != ''">
+				    and
+				        menu_cd = #{menu}
+			    </if>
+		        GROUP BY
+		            user_id
+		    ) max_log_tbl ON ima.user_id = max_log_tbl.user_id
+		WHERE
+		        ima.app_cd = #{app}
+		    AND
+	    	<if test="menu != null and menu != ''">
+		        ima.menu_cd = #{menu}
+		    </if>
+	    	<if test="menu == null or menu == ''">
+		        ima.menu_cd = '000_000_000_000_000'
+		    </if>
+		    AND
+		        ima.user_id NOT IN (
+		            SELECT
+		                user_id
+		            FROM
+		                itg_users
+		            WHERE
+		                user_type = 'SS'
+		        )
+		    AND
+		        ima.user_id IN (
+		            SELECT
+		                user_id
+		            FROM
+		                itg_users
+		            WHERE
+		                user_com_dis = '우리은행'
+		        )
+		    AND
+		        (
+		        CASE
+		            WHEN 
+		                ima.fst_cre_dtm > nvl(
+		                max_log_tbl.max_log_date,
+		                '00000101000000'
+		            )THEN
+		                ima.fst_cre_dtm
+		            ELSE max_log_tbl.max_log_date
+		        END) &lt; TO_CHAR(add_months(sysdate, -#{period}), 'YYYYMMDD')
+	</select>
+	
+	<select id="selectNotLoggedinEmployeeListInAIServices" parameterType="hashmap" resultType="string">
+		/* AuthMapper.selectNotLoggedinEmployeeListInAIServices */
+		SELECT ima.user_id
+		FROM
+		    itg_menu_auth ima
+		    LEFT OUTER JOIN (
+		        SELECT
+		            user_id,
+		            MAX(access_dtm) AS "MAX_LOG_DATE"
+		        FROM
+		            IHCOWN.ai_user_log
+	            WHERE
+	            		app_cd = #{app}
+            	<if test="menu != null and menu != ''">
+				    and
+				        menu_cd = #{menu}
+			    </if>
+		        GROUP BY
+		            user_id
+		    ) max_log_tbl ON ima.user_id = max_log_tbl.user_id
+		WHERE
+		        ima.app_cd = #{app}
+		    AND
+	    	<if test="menu != null and menu != ''">
+		        ima.menu_cd = #{menu}
+		    </if>
+	    	<if test="menu == null or menu == ''">
+		        ima.menu_cd = '000_000_000_000_000'
+		    </if>
+		    AND
+		        ima.user_id NOT IN (
+		            SELECT
+		                user_id
+		            FROM
+		                itg_users
+		            WHERE
+		                user_type = 'SS'
+		        )
+		    AND
+		        ima.user_id IN (
+		            SELECT
+		                user_id
+		            FROM
+		                itg_users
+		            WHERE
+		                user_com_dis = '우리은행'
+		        )
+		    AND
+		        (
+		        CASE
+		            WHEN 
+		                ima.fst_cre_dtm > nvl(
+		                max_log_tbl.max_log_date,
+		                '00000101000000'
+		            )THEN
+		                ima.fst_cre_dtm
+		            ELSE max_log_tbl.max_log_date
+		        END) &lt; TO_CHAR(add_months(sysdate, -#{period}), 'YYYYMMDD')
+	</select>
+	
+	<select id="checkMenuExistence" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.checkMenuExistence */
+		SELECT
+		    COUNT(1)
+		FROM
+		    ITG_MENU
+		WHERE
+		        APP_CD = #{appCd}
+	    <if test="menuCd != null and menuCd != ''">
+		    AND
+		        MENU_CD = #{menuCd}
+	    </if>
+	</select>
+	
+	<select id="selectUnsynchronizedUser" resultType="woori.itguser.service.UserVO">
+		/* AuthMapper.selectUnsynchronizedUser */
+		SELECT
+		    COUNT(user_id) AS totalCnt,
+		    MIN(lst_syn_dtm) AS lstSynDtm
+		FROM
+		    itg_users
+		WHERE
+		    lst_syn_dtm NOT LIKE concat(
+		        TO_CHAR(
+		            SYSDATE,
+		            'YYYYMMDD'
+		        ),
+		        '%'
+		    )
+	</select>
+	
+	<select id="selectMenuList" parameterType="string" resultType="string">
+		/* AuthMapper.selectMenuList */
+		SELECT
+		    menu_cd
+		FROM
+		    itg_menu
+		WHERE    
+		    app_cd = #{app}
+	</select>
+	
+	<select id="selectMenuAuthListCount" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.selectMenuAuthListCount */
+		SELECT
+		    COUNT(1)
+		FROM
+		    itg_menu_auth
+		WHERE
+		        user_id = #{userId}
+		    AND
+		        app_cd = #{appCd}
+	</select>
+	
+	<select id="selectMenuAuthListCountUnderLevel1" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.selectMenuAuthListCountUnderLevel1 */
+		SELECT
+		    COUNT(1)
+		FROM
+		    itg_menu_auth
+		WHERE
+		        user_id = #{userId}
+		    AND
+		        app_cd = #{appCd}
+	        AND
+	        	menu_cd != '000_000_000_000_000'
+	</select>
+	
+	<select id="selectMenuAuthListCountLevel1" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.selectMenuAuthListCountLevel1 */
+		SELECT
+		    COUNT(1)
+		FROM
+		    itg_menu_auth
+		WHERE
+		        user_id = #{userId}
+		    AND
+		        app_cd = #{appCd}
+	        AND
+	        	menu_cd = '000_000_000_000_000'
+	</select>
+	
+	<select id="insertMenuAuth" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.insertMenuAuth */
+		INSERT INTO itg_menu_auth (
+		    app_cd,
+		    menu_cd,
+		    user_id,
+		    grp_id,
+		    auth_tgt,
+		    adm_yn,
+		    view_gray_yn,
+		    edit_gray_yn,
+		    view_auth_yn,
+		    edit_auth_yn,
+		    sr_no,
+		    sr_des,
+		    fst_cre_id,
+		    fst_cre_dtm,
+		    lst_chg_id,
+		    lst_chg_dtm
+		) VALUES (
+		    #{appCd},
+		    #{menuCd},
+		    #{userId},
+		    0,
+		    'USER',
+		    'N',
+		    'N',
+		    'N',
+		    'Y',
+		    'N',
+		    'BATCH',
+    <choose>
+    	<when test="srDes != null and srDes != ''">
+    		#{srDes},
+    	</when>
+    	<otherwise>
+    		'',
+    	</otherwise>
+    </choose>
+		    #{fstCreId},
+		    TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+		    #{lstChgId},
+		    TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+		)
+<!-- 		MERGE INTO itg_menu_auth org_table
+		    USING (
+		        SELECT
+		            #{appCd} AS app_cd,
+				    #{menuCd} AS menu_cd,
+				    #{userId} AS user_id
+		        FROM
+		            dual
+		    ) input_params ON (
+		            org_table.app_cd = input_params.app_cd
+		        AND
+		            org_table.menu_cd = input_params.menu_cd
+		        AND
+		            org_table.user_id = input_params.user_id
+		    )
+		WHEN NOT MATCHED THEN
+		    INSERT (
+		        app_cd,
+		        menu_cd,
+		        user_id,
+		        grp_id,
+		        auth_tgt,
+		        adm_yn,
+		        view_gray_yn,
+		        edit_gray_yn,
+		        view_auth_yn,
+		        edit_auth_yn,
+		        sr_no,
+		        sr_des,
+		        fst_cre_id,
+		        fst_cre_dtm,
+		        lst_chg_id,
+		        lst_chg_dtm
+		    ) VALUES (
+		        input_params.app_cd,
+		        input_params.menu_cd,
+		        input_params.user_id,
+		        0,
+		        'USER',
+		        'N',
+		        'N',
+		        'N',
+		        'Y',
+		        'N',
+		        'BATCH',
+		        '',
+		        #{fstCreId},
+		        TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+		        #{lstChgId},
+		        TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+		    )
+ -->
+	</select>
+	
+	<select id="insertMenuAuthHistCreate" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.insertMenuAuthHistCreate */
+		INSERT INTO itg_menu_auth_hist (
+		    hst_cud,
+		    hst_id,
+		    hst_dtm,
+		    app_cd,
+		    menu_cd,
+		    user_id,
+		    grp_id,
+		    view_auth_yn,
+		    edit_auth_yn,
+		    sr_no,
+		    sr_des
+		) VALUES (
+		    'C',
+		    #{fstCreId},
+		    TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+		    #{appCd},
+		    #{menuCd},
+		    #{userId},
+		    0,
+		    'Y',
+		    'N',
+		    'BATCH',
+	<choose>
+	   	<when test="srDes != null and srDes != ''">
+	   		#{srDes}
+	   	</when>
+	   	<otherwise>
+	   		''
+	   	</otherwise>
+	</choose>
+		)
+	</select>
+	
+	<select id="deleteMenuAuth" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.deleteMenuAuth */
+		DELETE FROM
+		    itg_menu_auth
+		WHERE
+		        user_id = #{userId}
+		    AND    
+		        app_cd = #{appCd}
+		    AND
+		        menu_cd = #{menuCd}
+	</select>
+	
+	<select id="insertMenuAuthHistDelete" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* AuthMapper.insertMenuAuthHistDelete */
+		INSERT INTO itg_menu_auth_hist (
+		    hst_cud,
+		    hst_id,
+		    hst_dtm,
+		    app_cd,
+		    menu_cd,
+		    user_id,
+		    grp_id,
+		    view_auth_yn,
+		    edit_auth_yn,
+		    sr_no,
+		    sr_des
+		) VALUES (
+		    'D',
+		    #{fstCreId},
+		    TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+		    #{appCd},
+		    #{menuCd},
+		    #{userId},
+		    0,
+		    'N',
+		    'N',
+		    'BATCH',
+	<choose>
+	   	<when test="srDes != null and srDes != ''">
+	   		#{srDes}
+	   	</when>
+	   	<otherwise>
+	   		''
+	   	</otherwise>
+	</choose>
+		)
+	</select>
+</mapper> 

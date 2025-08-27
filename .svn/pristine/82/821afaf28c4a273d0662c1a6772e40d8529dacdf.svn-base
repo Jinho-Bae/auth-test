@@ -1,0 +1,21 @@
+/**
+ * @Since 2017-07-06 오전 10:19:08 Copyright © Saltlux, Inc. All Rights Reserved.
+ */
+package woori.userslog.service;
+
+/**
+ * 로그 기록 관련 서비스.
+ * 
+ * @author saltlux
+ */
+public interface UsersLogService {
+	/**
+	 * 로그 기록
+	 * 
+	 * @param parameters
+	 * @throws Exception
+	 */
+	int insertUsersLog(UsersLogServiceVO logVO);
+	
+	int insertUsersLogNew(UsersLogServiceVO logVO);
+}

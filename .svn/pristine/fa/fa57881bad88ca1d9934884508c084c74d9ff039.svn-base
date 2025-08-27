@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="GroupMapper">
+
+	<sql id="paging_start">
+		SELECT COUNT(*) OVER() AS TOT_CNT
+		     , ROWNUM AS RNUM
+		     , CONTENT.*
+		FROM   (
+	</sql>
+	
+	<sql id="paging_end">
+		       ) CONTENT
+		OFFSET (#{pageSize} * (#{pageNo} - 1)) ROWS FETCH NEXT #{pageSize} ROWS ONLY
+	</sql>
+	
+	<sql id="whereAppendGroup">
+		AND GRP_ID != 0
+		<if test="searchCriteria != null and searchWord != null and searchCriteria == 'grpNm' and searchWord !=''">
+			AND (
+				GRP_NM LIKE '%' || #{searchWord} || '%' ESCAPE '\'
+			)
+		</if>
+	</sql>
+	
+	<sql id="whereAppendUser">
+		AND UR.USER_ID != 'grp'
+		<if test="userId !='' and userId != null">
+			AND (
+				UR.USER_ID LIKE '%' || #{userId} || '%' ESCAPE '\'
+			)
+		</if>
+		<if test="userNm !='' and userNm != null">
+			AND (
+				UR.USER_NM LIKE '%' || #{userNm} || '%' ESCAPE '\'
+			)
+		</if>
+		<if test="userComDis !='' and userComDis != null">
+			AND (
+				UR.USER_COM_DIS LIKE '%' || #{userComDis} || '%' ESCAPE '\'
+			)
+		</if>
+		<if test="userDeptNm !='' and userDeptNm != null">
+			AND (
+				UR.USER_DEPT_NM LIKE '%' || #{userDeptNm} || '%' ESCAPE '\'
+			)
+		</if>
+		<if test="userLevelNm !='' and userLevelNm != null">
+			AND (
+				UR.USER_LEVEL_NM LIKE '%' || #{userLevelNm} || '%' ESCAPE '\'
+			) 
+		</if>
+	</sql>
+	
+	<!-- Group COUNT -->
+	<select id="selectGroupCnt" parameterType="woori.itggroup.service.GroupVO" resultType="int">
+		/* GroupMapper.selectGroupCnt */
+		SELECT 
+			COUNT(*) CNT
+		FROM ITG_GROUPS
+		WHERE
+			1=1
+		<include refid="whereAppendGroup"/>
+	</select>
+	
+	<!-- 모든 Group List -->
+	<select id="selectGroupList" parameterType="woori.itggroup.service.GroupVO" resultType="woori.itggroup.service.GroupVO">
+		/* GroupMapper.selectGroupList */
+		<include refid="paging_start"/>
+		SELECT GRP_ID as grpId
+			, GRP_NM as grpNm
+			, (SELECT COUNT(USER_ID)
+                FROM ITG_GROUPS_MEMBER
+                WHERE GRP_ID = GR.GRP_ID) as memberCnt
+			, FST_REG_ID as fstRegId
+			, FST_REG_DTM as fstRegDtm
+			, LST_CHG_ID as lstChgId
+			, LST_CHG_DTM as lstChgDtm
+		FROM ITG_GROUPS GR
+		WHERE
+			1=1
+		<include refid="whereAppendGroup"/>
+		ORDER BY GRP_ID DESC
+		<include refid="paging_end"/>
+	</select>
+	<select id="selectGroupListAll" parameterType="woori.itggroup.service.GroupVO" resultType="woori.itggroup.service.GroupVO">
+		/* GroupMapper.selectGroupListAll */
+		SELECT GRP_ID as grpId
+			, GRP_NM as grpNm
+			, (SELECT COUNT(USER_ID)
+                FROM ITG_GROUPS_MEMBER
+                WHERE GRP_ID = GR.GRP_ID) as memberCnt
+			, FST_REG_ID as fstRegId
+			, FST_REG_DTM as fstRegDtm
+			, LST_CHG_ID as lstChgId
+			, LST_CHG_DTM as lstChgDtm
+		FROM ITG_GROUPS GR
+		WHERE
+			1=1
+		<include refid="whereAppendGroup"/>
+		ORDER BY GRP_ID DESC
+	</select>	
+	<!-- 각 그룹의 속한 사용자 수가 몇 명인지. 0~1명 : 1 -->
+	<select id="selectGroupMemberNumberList" resultType="_int">
+		SELECT CNT
+		    FROM (
+		        SELECT 
+		            ROW_NUMBER() OVER (PARTITION BY G.GRP_ID ORDER BY G.GRP_ID ASC, U.USER_NM) RN,
+		            COUNT(*) OVER (PARTITION BY G.GRP_ID) CNT
+		        FROM 
+		            ITG_GROUPS_MEMBER GM
+		            , ITG_USERS U
+		            , ITG_GROUPS G
+		        WHERE 
+		            G.GRP_ID = GM.GRP_ID(+)
+		            AND GM.USER_ID = U.USER_ID(+)
+		        ORDER BY 
+		            G.GRP_ID ASC, U.USER_NM
+		        ) VA
+		WHERE
+		RN = 1
+	</select>
+	<!-- 모든 Group Member List -->
+	<select id="selectGroupMemberList" parameterType="woori.itguser.service.UserVO" resultType="woori.itggroup.service.GroupMemberVO">
+		SELECT 
+			GRP_ID as grpId
+			, USER_ID as userId
+			, (SELECT USER_NM 
+				FROM ITG_USERS 
+				WHERE USER_ID = GM.USER_ID) as userNm
+			, (SELECT GRP_NM
+				FROM ITG_GROUPS
+				WHERE GRP_ID = GM.GRP_ID) as grpNm
+			, FST_REG_ID as fstRegId
+			, FST_REG_DTM as fstRegDtm
+			, LST_CHG_ID as lstChgId
+			, LST_CHG_DTM as lstChgDtm
+		FROM 
+			ITG_GROUPS_MEMBER GM
+		WHERE
+			1=1
+		<if test="userId !='' and userId != null">
+			AND (
+				USER_ID LIKE '%' || #{userId} || '%' ESCAPE '\'
+			)
+		</if>
+		<if test="userNm !='' and userNm != null">
+			AND (
+				(SELECT USER_NM 
+					FROM ITG_USERS 
+					WHERE USER_ID = GM.USER_ID) LIKE '%' || #{userNm} || '%' ESCAPE '\'
+			)
+		</if>
+		<!-- 그룹명 -->
+		<if test="searchWord !='' and searchWord != null">
+			AND (
+				(SELECT GRP_NM
+					FROM ITG_GROUPS
+					WHERE GRP_ID = GM.GRP_ID) LIKE '%' || #{searchWord} || '%' ESCAPE '\'
+			)
+		</if>
+		ORDER BY 
+			GRP_ID DESC, USER_ID ASC
+	</select>
+	<!-- 그룹 상세 > grpId에 대한 userList -->
+	<select id="selectGroupUserList" parameterType="int" resultType="woori.itguser.service.UserVO">
+		SELECT 
+			UR.USER_ID as userId
+			, UR.USER_NM as userNm
+			, UR.USER_LEVEL_NM as userLevelNm
+			, UR.USER_DEPT_NM as userDeptNm
+			, UR.USER_COM_DIS as userComDis
+		FROM
+			ITG_USERS UR
+			, ITG_GROUPS_MEMBER GM
+		WHERE
+			GM.GRP_ID = #{grpId }
+		    AND GM.USER_ID = UR.USER_ID
+	</select>
+	
+	<!-- selectUserListCnt -->
+	<select id="selectUserListCnt" parameterType="woori.itguser.service.UserVO" resultType="int">
+		/* GroupMapper.selectUserListCnt */
+		SELECT COUNT(*) CNT 
+		FROM (
+			SELECT 
+				UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_LEVEL_NM, 
+				UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM, 
+				GM.GRP_ID, (SELECT GRP_NM FROM ITG_GROUPS WHERE GRP_ID = GM.GRP_ID) AS GRP_NM, 
+				ROW_NUMBER() OVER (PARTITION BY UR.USER_ID ORDER BY UR.USER_NM ASC, GM.GRP_ID ASC) RN
+			FROM 
+				ITG_USERS UR
+				, ITG_GROUPS_MEMBER GM
+			WHERE 
+				UR.USER_ID = GM.USER_ID(+)
+			<include refid="whereAppendUser"/>
+			ORDER BY
+				UR.USER_NM ASC
+			) VA
+		WHERE
+		RN = 1		
+	</select>	
+	
+	<!-- groupDtl에서 사용자 추가 버튼 누르면 뜨는 팝업의 사용자 리스트 -->
+	<select id="selectUserList" parameterType="woori.itguser.service.UserVO" resultType="HashMap">
+		<include refid="paging_start"/>
+		SELECT * 
+		FROM (
+			SELECT 
+				UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_LEVEL_NM, 
+				UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM, 
+				GM.GRP_ID, (SELECT GRP_NM FROM ITG_GROUPS WHERE GRP_ID = GM.GRP_ID) AS GRP_NM, 
+				ROW_NUMBER() OVER (PARTITION BY UR.USER_ID ORDER BY UR.USER_NM ASC, GM.GRP_ID ASC) RN
+			FROM 
+				ITG_USERS UR
+				, ITG_GROUPS_MEMBER GM
+			WHERE 
+				UR.USER_ID = GM.USER_ID(+)
+			<include refid="whereAppendUser"/>
+			ORDER BY
+				UR.USER_NM ASC
+			) VA
+		WHERE
+		RN = 1
+		<include refid="paging_end"/>
+	</select>
+	
+	<!-- 그룹명 중복검사. 그룹명의 data가 나오는지 확인 -->
+	<select id="selectGroupOne" parameterType="woori.itggroup.service.GroupVO" resultType="int">
+		SELECT COUNT(GRP_ID)
+		FROM ITG_GROUPS
+		WHERE
+			GRP_NM = #{grpNm }
+	</select>
+	
+	<!-- 그룹명 가져오기 -->
+	<select id="selectGroupName" parameterType="woori.itggroup.service.GroupVO" resultType="woori.itggroup.service.GroupVO">
+		SELECT GRP_NM as grpNm
+		FROM ITG_GROUPS
+		WHERE
+			GRP_ID = #{grpId }
+	</select>
+	
+	<!-- 그룹 신규등록 -->
+	<insert id="insertGroup" parameterType="woori.itggroup.service.GroupVO">
+		INSERT INTO ITG_GROUPS (
+			GRP_ID, GRP_NM, FST_REG_ID, FST_REG_DTM, LST_CHG_ID, LST_CHG_DTM
+		) VALUES (
+			#{grpId}, #{grpNm}, #{fstRegId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'), #{fstRegId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+		)
+	</insert>
+	
+	<!-- 그룹 신규등록 시 grpId 가져오기 -->
+	<select id="getMaxGrpId" resultType="int">
+		SELECT MAX(GRP_ID)+1
+		FROM ITG_GROUPS
+	</select>
+	
+	<!-- 그룹 시 신규등록 시 그룹멤버 등록 -->
+	<insert id="insertGroupMember" parameterType="woori.itggroup.service.GroupMemberVO">
+		INSERT INTO ITG_GROUPS_MEMBER (
+            GRP_ID, USER_ID, FST_REG_ID, FST_REG_DTM
+        ) VALUES (
+			#{grpId}, #{userId}, #{fstRegId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+		)
+	</insert>
+	
+	<insert id="insertAllGroupMember" parameterType="woori.itggroup.service.GroupMemberVO">
+		INSERT ALL
+		<foreach collection="groupMemberList" item="groupMember" separator="   ">
+			INTO 
+				ITG_GROUPS_MEMBER 
+					(GRP_ID, USER_ID, FST_REG_ID, FST_REG_DTM, LST_CHG_ID, LST_CHG_DTM)
+				VALUES
+					(#{groupMember.grpId}, #{groupMember.userId}, #{groupMember.fstRegId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'), #{groupMember.fstRegId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'))
+		</foreach>			
+		SELECT 1 FROM DUAL
+	</insert>	
+	
+	<!-- 그룹 수정 시 기존 그룹멤버 삭제 -->
+	<delete id="deleteGroupMember" parameterType="woori.itggroup.service.GroupVO">
+		DELETE
+		FROM ITG_GROUPS_MEMBER
+		WHERE
+			GRP_ID = #{grpId}
+	</delete>
+	
+	<!-- 그룹 삭제 -->
+	<delete id="deleteGroup" parameterType="woori.itggroup.service.GroupVO">
+		DECLARE
+		BEGIN
+			DELETE
+			FROM
+				ITG_GROUPS
+			WHERE
+				GRP_ID = #{grpId};
+				
+			DELETE
+		    FROM
+		    	ITG_GROUPS_MEMBER
+			WHERE
+			    GRP_ID = #{grpId};
+			    
+			DELETE
+		    FROM
+		    	ITG_MENU_AUTH
+			WHERE
+			    GRP_ID = #{grpId};
+	    END;
+	</delete>
+	
+	<!-- 그룹명 수정 -->
+	<update id="updateGroup" parameterType="woori.itggroup.service.GroupVO">
+		UPDATE ITG_GROUPS
+		SET
+			LST_CHG_ID = #{lstChgId }
+			, LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+			<include refid="setAppendGroup"/>
+		WHERE
+			GRP_ID = #{grpId }
+	</update>
+	
+	<sql id="setAppendGroup">
+		<if test="grpNm !='' and grpNm != null">
+			, GRP_NM = #{grpNm }
+		</if>
+	</sql>
+	
+</mapper> 

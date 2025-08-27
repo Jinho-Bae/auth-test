@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:p="http://www.springframework.org/schema/p"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:mvc="http://www.springframework.org/schema/mvc"
+       xmlns:tx="http://www.springframework.org/schema/tx"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans-4.0.xsd
+        http://www.springframework.org/schema/mvc http://www.springframework.org/schema/mvc/spring-mvc-4.0.xsd
+        http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx-4.0.xsd
+        http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context-4.0.xsd">
+
+	<tx:annotation-driven transaction-manager="txManagerForBdsauth" proxy-target-class="true"/>
+
+    <mvc:annotation-driven />
+    
+	<!--  컨트롤러등을 찾는 기본 패키지 경로  -->
+	<context:component-scan base-package="woori" />
+	
+	<mvc:interceptors>
+	    <mvc:interceptor>
+	       <mvc:mapping path="/**"/>
+	       <mvc:exclude-mapping path="/bridge.do"/>
+	       <mvc:exclude-mapping path="/getMessage.do"/>
+	       <mvc:exclude-mapping path="/checkLoginInfo.do"/>
+	       <mvc:exclude-mapping path="/user/userSyncJson.do"/>
+	       <mvc:exclude-mapping path="/auth/getAllMenuAuthJson.do"/>
+	       <mvc:exclude-mapping path="/auth/getMenuAuthJson.do"/>
+	       <mvc:exclude-mapping path="/auth/getMgrMenuAuthJson.do"/>
+	       <mvc:exclude-mapping path="/auth/getMenuAuthJsonNew.do"/>
+	       <mvc:exclude-mapping path="/auth/getMgrMenuAuthJsonNew.do"/>
+	       <mvc:exclude-mapping path="/api/**"/>
+	       <mvc:exclude-mapping path="/common/**"/>
+	       <mvc:exclude-mapping path="/css/**"/>
+	       <mvc:exclude-mapping path="/error/**"/>
+	       <mvc:exclude-mapping path="/fonts/**"/>
+	       <mvc:exclude-mapping path="/img/**"/>
+	       <mvc:exclude-mapping path="/js/**"/>
+	       <mvc:exclude-mapping path="/META-INF/**"/>
+	       <bean class="woori.com.interceptor.AuthenticInterceptor"/>
+	    </mvc:interceptor>
+	    <mvc:interceptor>
+	       <mvc:mapping path="/woori*"/>  
+	       <bean class="woori.com.interceptor.AuthenticInterceptor"/>
+	    </mvc:interceptor>
+	</mvc:interceptors>
+	
+	<bean class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+		<property name="prefix"><value>/WEB-INF/jsp/</value></property>
+		<property name="suffix"><value>.jsp</value></property>
+	</bean>
+	
+	<mvc:resources mapping="/common/**" location="/common/" />
+	<mvc:resources mapping="/css/**" location="/css/" />
+	<mvc:resources mapping="/error/**" location="/error/" />
+	<mvc:resources mapping="/fonts/**" location="/fonts/" />
+	<mvc:resources mapping="/img/**" location="/img/" />
+	<mvc:resources mapping="/js/**" location="/js/" />
+	
+	<bean id="multipartResolver" class="org.springframework.web.multipart.commons.CommonsMultipartResolver">
+        <property name="maxUploadSize" value="100000000" />
+        <property name="maxInMemorySize" value="100000000" />
+    </bean>
+    
+</beans>
+

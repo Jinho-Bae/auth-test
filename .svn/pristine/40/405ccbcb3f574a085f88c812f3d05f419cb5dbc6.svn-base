@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="UsersLogMapper">
+	<select id="selectDayAccessCounts" parameterType="woori.userslog.service.DayAccessRequestDTO" resultType="woori.userslog.service.DayAccessCounts">
+		SELECT todayCount    
+			 , tomonthCount
+			 , totalCount  -- 총 누적  
+			 , CASE WHEN todayCount > 0 AND YESDAY_CNT > 0 THEN ROUND(((todayCount - YESDAY_CNT) / YESDAY_CNT) * 100, 2) 
+					WHEN todayCount = 0 THEN -100
+					ELSE 0
+			   END AS todayCountRate
+			 , CASE WHEN tomonthCount > 0 AND YESMON_CNT > 0 THEN ROUND(((tomonthCount - YESMON_CNT) / YESMON_CNT) * 100, 2) 
+					WHEN YESMON_CNT = 0 THEN -100
+					ELSE 0
+			   END AS tomonthCountRate
+		FROM (
+			SELECT NVL(SUM(CASE WHEN TO_CHAR(TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'YYYYMMDD') = #{toDate} THEN 1 END), 0) AS todayCount
+				 , NVL(SUM(CASE WHEN TO_CHAR(TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'YYYYMMDD') = TO_CHAR(TO_DATE(#{toDate}, 'YYYYMMDD') - 1, 'YYYYMMDD') THEN 1 END), 0) AS YESDAY_CNT
+				 , NVL(SUM(CASE WHEN TO_CHAR(TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'YYYYMMDD') BETWEEN 
+				 	TO_CHAR( ADD_MONTHS(TO_DATE(#{toDate}, 'YYYYMMDD')+1, -1), 'YYYYMMDD')
+				 	AND #{toDate} THEN 1 END), 0) AS tomonthCount
+				 , NVL(SUM(CASE WHEN TO_CHAR(TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'YYYYMMDD') BETWEEN
+				 	TO_CHAR( ADD_MONTHS(TO_DATE(#{toDate}, 'YYYYMMDD')+1, -2), 'YYYYMMDD')
+				 	AND TO_CHAR( ADD_MONTHS(TO_DATE(#{toDate}, 'YYYYMMDD'), -1), 'YYYYMMDD') THEN 1 END), 0) AS YESMON_CNT
+				 , COUNT(*) AS totalCount
+			  FROM ITG_USER_LOG A
+				 , ITG_USERS B 
+			 WHERE A.USER_ID = B.USER_ID
+			   AND A.APP_CD = #{appCd}
+			   AND B.USER_COM_DIS = '우리은행'
+		)
+	</select>
+	<select id="selectDayAccessData" parameterType="woori.userslog.service.DayAccessRequestDTO" resultType="woori.userslog.service.DayAccessData">
+	<![CDATA[
+		SELECT A.ACCESS_DT AS accessDate
+			 , NVL(B.CNT, 0) AS count
+		FROM (
+		    SELECT TO_CHAR(date_value, 'YYYYMMDD') AS ACCESS_DT
+		    FROM (
+		        SELECT TO_DATE(#{toDate}, 'YYYYMMDD') - INTERVAL '1' MONTH + 1 + LEVEL -1 AS date_value
+		        FROM dual
+		        CONNECT BY LEVEL <= TO_DATE(#{toDate}, 'YYYYMMDD') - (TO_DATE(#{toDate}, 'YYYYMMDD') - INTERVAL '1' MONTH + 1) + 1
+		)) A, (
+		    SELECT TO_CHAR(TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'YYYYMMDD') AS ACCESS_DT
+		         , COUNT(1) AS CNT
+		      FROM ITG_USER_LOG A
+		         , ITG_USERS B 
+		     WHERE A.USER_ID = B.USER_ID
+		       AND A.APP_CD = #{appCd}
+		       AND B.USER_COM_DIS = '우리은행'
+		       AND TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS') BETWEEN TO_DATE(#{toDate}, 'YYYYMMDD') - INTERVAL '1' MONTH + 1 AND TO_DATE(#{toDate}, 'YYYYMMDD')+1
+		     GROUP BY TO_CHAR(TO_DATE(SUBSTR(A.ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'YYYYMMDD')
+		) B
+		 WHERE A.ACCESS_DT = B.ACCESS_DT(+)
+		 ORDER BY A.ACCESS_DT
+	]]>
+	</select>
+	<select id="selectIntervalCounts" parameterType="woori.userslog.service.DTO.IntervalRequestDTO" resultType="woori.userslog.service.DTO.IntervalResponseDTO">
+		SELECT
+		    TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'HH24') AS hour,
+		  <choose>
+		   <when test='interval == 1'>
+		    TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI'))
+		   </when>
+		   <when test='interval == 5'>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 5) * 5
+		   </when>
+		   <when test='interval == 30'>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 30) * 30
+		   </when>
+		   <when test='interval == 60'>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 60) * 60
+		   </when>
+		   <otherwise>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 5) * 5
+		   </otherwise>
+		  </choose>
+		    AS minute,
+		    COUNT(*) AS count
+		FROM
+		    itg_user_log
+		WHERE
+		        SUBSTR(ACCESS_DTM,1,8) = #{date}
+		    AND
+		        APP_CD = #{appCd}
+		GROUP BY
+		    TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'HH24'),
+		  <choose>
+		   <when test='interval == 1'>
+		    TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI'))
+		   </when>
+		   <when test='interval == 5'>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 5) * 5
+		   </when>
+		   <when test='interval == 30'>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 30) * 30
+		   </when>
+		   <when test='interval == 60'>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 60) * 60
+		   </when>
+		   <otherwise>
+		    FLOOR(TO_NUMBER(TO_CHAR(TO_DATE(SUBSTR(ACCESS_DTM,1,14), 'YYYYMMDDHH24MISS'), 'MI')) / 5) * 5
+		   </otherwise>
+		  </choose>
+		ORDER BY hour, minute
+	</select>
+	
+	<insert id="insertUsersLogNew" parameterType="woori.userslog.service.UsersLogServiceVO">
+		INSERT INTO ITG_USER_LOG (
+			ACCESS_DTM,
+			USER_ID, APP_CD, MENU_CD, 
+			LOG_DATE,
+			MENU_URL, 
+			MENU_NM,
+			USER_IP, REQ_URL
+		) VALUES (
+			TO_CHAR(SYSTIMESTAMP,'YYYYMMDDHH24MISSFF6'), 
+			#{userId}, #{appCd}, #{menuCd},
+			 SYSDATE,
+			(SELECT MENU_URL FROM ITG_MENU WHERE APP_CD = #{appCd} AND MENU_CD = #{menuCd}),
+			(SELECT MENU_NM FROM ITG_MENU WHERE APP_CD = #{appCd} AND MENU_CD = #{menuCd}),
+			#{userIp}, #{reqUrl}
+		)
+	</insert>	
+</mapper> 

@@ -1,0 +1,53 @@
+package woori.userslog.controller;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import org.json.JSONObject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Controller;
+
+import woori.com.util.StringUtil;
+import woori.userslog.service.UsersLogService;
+import woori.userslog.service.UsersLogServiceVO;
+
+@Controller
+public class UsersLogController {
+	
+	private static final Logger LOGGER = LoggerFactory.getLogger(UsersLogController.class);
+	
+	/** UsersLogService */
+	@Resource(name = "usersLogService")
+	private UsersLogService usersLogService;
+	
+	/**
+	 * 사용자를 로그를 등록한다. 
+	 * @param codeVO - 저장할 userId, menuId가 담긴 usersLogVO
+	 * @param model
+	 * @exception Exception
+	 */
+	public String usersLogInsert(HttpServletRequest request, HttpServletResponse response) throws Exception {
+		JSONObject jsObj = new JSONObject();
+		
+		UsersLogServiceVO vo = new UsersLogServiceVO();
+		
+		String userId = request.getParameter("userId");
+		String menuId = request.getParameter("menuId");
+		
+	try {
+			vo.setUserId(userId);
+			vo.setMenuId(menuId);
+			
+			usersLogService.insertUsersLog(vo);
+			jsObj.put("RESULT", "OK");
+		} catch (Exception e) {
+			LOGGER.error(e.getMessage(), e);
+			jsObj.put("RESULT", e);
+		}
+
+		return StringUtil.filterXSS(jsObj.toString());
+	}
+	
+}

@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="UserMapperNew">
+
+	<sql id="paging_start">
+		<if test="pageSize > 0 and pageNo > 0">
+		SELECT COUNT(*) OVER() AS TOT_CNT
+		     , ROWNUM AS RNUM
+		     , CONTENT.*
+			<choose>
+				<when test="searchComNm == 'GRPNM'">
+<!-- 				
+		     ,(
+				SELECT 
+				    LISTAGG(IM.MENU_NM||'|'||IMA.APP_CD||'|'||IMA.AUTH_LV, '@') WITHIN GROUP(ORDER BY IMA.APP_CD)
+				FROM 
+					ITG_MENU_AUTH IMA, ITG_MENU IM
+				WHERE 
+					IMA.APP_CD = IM.APP_CD AND IMA.MENU_CD = IM.MENU_CD  
+					AND IMA.GRP_ID = CONTENT.GRP_ID AND IMA.MENU_CD = '000_000_000_000_000'
+					AND IM.USE_YN = 'Y'
+					AND IMA.AUTH_LV &gt; 0
+		     ) AS APP_CD_SUM
+ -->		      
+				</when>
+				<otherwise>
+<!-- 				
+		     ,(
+				SELECT 
+				    LISTAGG(IM.MENU_NM||'|'||IMA.APP_CD||'|'||IMA.AUTH_LV, '@') WITHIN GROUP(ORDER BY IMA.APP_CD)
+				FROM 
+					ITG_MENU_AUTH IMA, ITG_MENU IM
+				WHERE 
+					IMA.APP_CD = IM.APP_CD AND IMA.MENU_CD = IM.MENU_CD  
+					AND IMA.USER_ID = CONTENT.USER_ID AND IMA.MENU_CD = '000_000_000_000_000'
+					AND IM.USE_YN = 'Y'
+					AND IMA.AUTH_LV &gt; 0
+		     ) AS APP_CD_SUM
+ -->		             	
+				</otherwise>
+			</choose>				
+		FROM   (
+		</if>
+	</sql>
+	
+	<sql id="paging_end">
+		<if test="pageSize > 0 and pageNo > 0">	
+		       ) CONTENT
+		OFFSET (#{pageSize} * (#{pageNo} - 1)) ROWS FETCH NEXT #{pageSize} ROWS ONLY
+		</if>		
+	</sql>	
+	
+	<sql id="whereAppend">
+		<if test="userId !='' and userId != null">
+			AND UR.USER_ID = #{userId}
+		</if>
+		<if test="userComDis !='' and userComDis != null">
+			AND UR.USER_COM_DIS = #{userComDis}
+		</if>		
+		<if test="searchComNm !='' and searchComNm != null and searchWord !='' and searchWord != null">
+			<choose>
+	        	<when test="searchComNm == 'USERNM'">
+	        AND ( UPPER(UR.USER_NM) LIKE '%' || UPPER(#{searchWord}) || '%' ESCAPE '\' )
+	        	</when>
+	        	<when test="searchComNm == 'UESRID'">
+	        AND ( UPPER(UR.USER_ID) LIKE '%' || UPPER(#{searchWord}) || '%' ESCAPE '\' )
+	        	</when>
+	        	<when test="searchComNm == 'DEPTNM'">
+	        AND ( UPPER(UR.USER_DEPT_NM) LIKE '%' || UPPER(#{searchWord}) || '%' ESCAPE '\' )
+	        	</when>
+	        </choose>			
+		</if>
+		<choose>
+        	<when test="userComDis !='' and userComDis != null">
+        	AND UR.USER_COM_DIS = #{userComDis}
+        	</when>		
+			<otherwise>
+				<if test="(searchWord =='' or searchWord == null)">
+			AND UR.USER_TYPE IN ('SS','SM')
+				</if>			
+        	</otherwise>
+        </choose>		
+	</sql>
+	
+	<sql id="orderbyAppend">
+		<choose>
+        	<when test="colNm =='' || colNm == null">
+        	USER_NM ASC, GRP_ID ASC
+        	</when>
+        	<otherwise>
+				<if test='colNm =="USER_COM_DIS"'>
+			USER_COM_DIS
+				</if>
+				<if test='colNm =="USER_DEPT_NM"'>
+			USER_DEPT_NM
+				</if>
+				<if test='colNm =="USER_NM"'>
+			USER_NM
+				</if>
+				<if test='sorting =="desc"'>
+				DESC
+				</if>
+				<if test='sorting =="asc"'>
+				ASC
+				</if>
+        	</otherwise>
+        </choose>	
+	</sql>
+
+
+
+
+
+
+
+	<!-- 관리자 Count -->
+	<select id="selectMgrTotalCnt" parameterType="woori.itguser.service.UserVO" resultType="int">
+		/* UserMapperNew.selectMgrTotalCnt */
+		SELECT COUNT(*) AS RN FROM (
+		    SELECT 
+		        UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_TYPE, 
+		        UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM, 
+		        GM.GRP_ID, (SELECT GRP_NM FROM ITG_GROUPS WHERE GRP_ID = GM.GRP_ID) AS GRP_NM, 
+		        ROW_NUMBER() OVER (PARTITION BY UR.USER_ID ORDER BY USER_NM ASC, GRP_ID ASC) RN
+		    FROM 
+		        ITG_USERS UR
+		        , ITG_GROUPS_MEMBER GM
+		    WHERE 
+		        UR.USER_ID = GM.USER_ID(+)
+			    AND UR.USER_ID != 'grp' 
+			    <include refid="whereAppend"/>
+		) WHERE RN = 1
+	</select>	
+	
+	<!-- 관리자 목록 -->
+	<select id="selectMgrList" parameterType="woori.itguser.service.UserVO" resultType="HashMap">
+		/* UserMapperNew.selectMgrList */
+		<include refid="paging_start"/>
+		SELECT * 
+		FROM (
+			SELECT 
+				UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_LEVEL_NM, UR.USER_TYPE,
+				UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM, 
+				GM.GRP_ID, (SELECT GRP_NM FROM ITG_GROUPS WHERE GRP_ID = GM.GRP_ID) AS GRP_NM, 
+				ROW_NUMBER() OVER (PARTITION BY UR.USER_ID ORDER BY <include refid="orderbyAppend"/>) RN
+			FROM 
+				ITG_USERS UR
+				, ITG_GROUPS_MEMBER GM
+			WHERE 
+				UR.USER_ID = GM.USER_ID(+)
+				AND UR.USER_ID != 'grp' 
+				<include refid="whereAppend"/>
+		) WHERE RN = 1
+		ORDER BY <include refid="orderbyAppend"/>	
+		<include refid="paging_end"/>	 		
+	</select>
+
+	<!-- 관리자 CSV -->
+	<select id="selectMgrCsv" resultType="HashMap">
+		/* UserMapperNew.selectMgrCsv */
+		SELECT * FROM (
+		    SELECT 
+		        IU.USER_COM_DIS,
+		        IU.USER_DEPT_NM,
+		        IU.USER_LEVEL_NM,
+		        IU.USER_NM,
+		        IU.USER_ID,
+		        '모든권한' AS MENU_NM, 
+		        IU.USER_TYPE
+		    FROM 
+		        ITG_USERS IU
+		    WHERE
+		        IU.USER_ID != 'grp'
+		        AND IU.USER_TYPE = 'SS'
+		    UNION    
+		    SELECT 
+		        IU.USER_COM_DIS,
+		        IU.USER_DEPT_NM,
+		        IU.USER_LEVEL_NM,
+		        IU.USER_NM,
+		        IU.USER_ID,
+		        (SELECT MENU_NM FROM ITG_MENU WHERE APP_CD = IMA.APP_CD AND MENU_CD = '000_000_000_000_000') AS MENU_NM, 
+		        IU.USER_TYPE
+		    FROM 
+		        ITG_USERS IU
+		        , ITG_MENU_AUTH IMA
+		    WHERE
+		        IU.USER_ID != 'grp'
+		        AND IU.USER_TYPE = 'SM'
+		        AND IU.USER_ID = IMA.USER_ID
+		        AND IMA.MENU_CD = '000_000_000_000_000'
+		        AND IMA.ADM_YN = 'Y'
+		)    
+		ORDER BY 
+		    USER_TYPE DESC,
+		    USER_COM_DIS ASC, 
+		    USER_DEPT_NM ASC, 
+		    USER_LEVEL_NM ASC, 
+		    USER_NM ASC,
+		    MENU_NM ASC
+	</select>
+
+
+	<!-- 유저(그룹) Count -->
+	<select id="selectUserTotalCnt" parameterType="woori.itguser.service.UserVO" resultType="int">
+		/* UserMapperNew.selectUserTotalCnt */
+		SELECT COUNT(*) AS RN FROM (
+		<choose>
+        	<when test="searchComNm == 'GRPNM'">
+		    SELECT
+		        '' AS USER_ID, GRP_NM AS USER_NM, '' AS USER_COM_DIS, '' AS USER_DEPT_CD, '' AS USER_DEPT_NM, '' AS USER_TYPE, 
+		        '' AS FST_SYN_ID, '' AS FST_SYN_DTM, '' AS LST_SYN_ID, '' AS LST_SYN_DTM, '' AS FST_REG_ID, '' AS FST_REG_DTM, '' AS LST_CHG_ID, '' AS LST_CHG_DTM, 
+		        GRP_ID, GRP_NM, 
+		        1 AS RN
+		    FROM ITG_GROUPS    
+		    WHERE GRP_ID != 0 AND UPPER(GRP_NM) LIKE '%' || UPPER(#{searchWord}) || '%' ESCAPE '\'
+        	</when>
+        	<otherwise>
+		    SELECT 
+		        UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_TYPE, 
+		        UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM, 
+		        GM.GRP_ID, (SELECT GRP_NM FROM ITG_GROUPS WHERE GRP_ID = GM.GRP_ID) AS GRP_NM, 
+		        ROW_NUMBER() OVER (PARTITION BY UR.USER_ID ORDER BY USER_NM ASC, GRP_ID ASC) RN
+		    FROM 
+		        ITG_USERS UR
+		        , ITG_GROUPS_MEMBER GM
+		    WHERE 
+		        UR.USER_ID = GM.USER_ID(+)
+			    AND UR.USER_ID != 'grp' 
+			    <include refid="whereAppend"/>
+        	</otherwise>
+        </choose>		
+		) WHERE RN = 1
+	</select>	
+	
+	<!-- 유저(그룹) 목록 -->
+	<select id="selectUserList" parameterType="woori.itguser.service.UserVO" resultType="HashMap">
+		/* UserMapperNew.selectUserList */
+		<include refid="paging_start"/>
+		SELECT * 
+		FROM (
+		<choose>
+        	<when test="searchComNm == 'GRPNM'">
+		    SELECT
+		        '' AS USER_ID, GRP_NM AS USER_NM, '' AS USER_COM_DIS, '' AS USER_DEPT_CD, '' AS USER_DEPT_NM, '' AS USER_LEVEL_NM, '' AS USER_TYPE, 
+		        '' AS FST_SYN_ID, '' AS FST_SYN_DTM, '' AS LST_SYN_ID, '' AS LST_SYN_DTM, '' AS FST_REG_ID, '' AS FST_REG_DTM, '' AS LST_CHG_ID, '' AS LST_CHG_DTM, 
+		        GRP_ID, GRP_NM, 
+		        1 AS RN
+		    FROM ITG_GROUPS    
+		    WHERE GRP_ID != 0 AND UPPER(GRP_NM) LIKE '%' || UPPER(#{searchWord}) || '%' ESCAPE '\'
+        	</when>
+        	<otherwise>	
+			SELECT 
+				UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_LEVEL_NM, UR.USER_TYPE,
+				UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM, 
+				GM.GRP_ID, (SELECT GRP_NM FROM ITG_GROUPS WHERE GRP_ID = GM.GRP_ID) AS GRP_NM, 
+				ROW_NUMBER() OVER (PARTITION BY UR.USER_ID ORDER BY <include refid="orderbyAppend"/>) RN
+			FROM 
+				ITG_USERS UR
+				, ITG_GROUPS_MEMBER GM
+			WHERE 
+				UR.USER_ID = GM.USER_ID(+)
+				AND UR.USER_ID != 'grp' 
+				<include refid="whereAppend"/>
+        	</otherwise>
+        </choose>
+		) WHERE RN = 1
+		ORDER BY <include refid="orderbyAppend"/>	
+		<include refid="paging_end"/>	 		
+	</select>
+	
+	<!-- 유저 CSV -->
+	<select id="selectUserCsv" parameterType="woori.itguser.service.UserVO" resultType="HashMap">
+		/* UserMapperNew.selectUserCsv */
+		SELECT 
+		    UR.USER_COM_DIS,
+		    UR.USER_DEPT_NM,
+		    UR.USER_LEVEL_NM,
+		    UR.USER_NM,
+		    UR.USER_ID,
+		    -- IM.APP_CD, 
+		    -- IM.MENU_CD, 
+		    (IM.MENU_DEPTH + 1) AS MENU_DEPTH,
+		    (SELECT MENU_NM FROM ITG_MENU WHERE APP_CD = IM.APP_CD AND MENU_CD = '000_000_000_000_000') AS APP_NM, 
+		    IM.MENU_NM, 
+		    IMA.VIEW_AUTH_YN,
+		    IMA.EDIT_AUTH_YN,
+		    IMA.ADM_YN,
+		    UR.USER_TYPE
+		FROM 
+		    ITG_USERS UR
+		    , ITG_MENU_AUTH IMA
+		    , ITG_MENU IM
+		WHERE
+		    UR.USER_ID != 'grp'
+		    <include refid="whereAppend"/>
+		    AND UR.USER_ID = IMA.USER_ID
+		    AND IMA.APP_CD = IM.APP_CD
+		    AND IMA.MENU_CD = IM.MENU_CD
+		ORDER BY 
+		    UR.USER_COM_DIS ASC, 
+		    UR.USER_DEPT_NM ASC, 
+		    UR.USER_LEVEL_NM ASC, 
+		    UR.USER_NM ASC,
+		    IM.APP_CD ASC,
+		    IM.MENU_CD ASC
+	</select>	
+	
+	<!-- 유저 한명 추출 -->
+	<select id="selectUser" parameterType="woori.itguser.service.UserVO" resultType="HashMap">
+		/* UserMapperNew.selectUser */
+		SELECT 
+			UR.USER_ID, UR.USER_NM, UR.USER_COM_DIS, UR.USER_DEPT_CD, UR.USER_DEPT_NM, UR.USER_LEVEL_NM, UR.USER_TYPE, 
+			UR.FST_SYN_ID, UR.FST_SYN_DTM, UR.LST_SYN_ID, UR.LST_SYN_DTM, UR.FST_REG_ID, UR.FST_REG_DTM, UR.LST_CHG_ID, UR.LST_CHG_DTM
+		FROM 
+			ITG_USERS UR
+		WHERE 
+			UR.USER_ID != 'grp'
+			AND UR.USER_ID = #{userId}
+	</select>			
+	
+	<!-- 유저 보유권한 수정 -->
+	<update id="updateUser" parameterType="woori.itguser.service.UserVO">
+		/* UserMapperNew.updateUser */ 
+		UPDATE ITG_USERS
+		SET USER_TYPE = #{userType}
+		WHERE USER_ID = #{userId}
+	</update>
+
+	<!-- 특정유저가 관리하는 APP_CD들 피봇 추출 -->
+	<select id="selectAppSum" parameterType="woori.itguser.service.UserVO" resultType="HashMap">
+		/* UserMapperNew.selectAppSum */ 
+			<choose>
+				<when test="userType == 'SS'">
+		SELECT 
+			(LISTAGG(IM.APP_CD, ',') WITHIN GROUP(ORDER BY IM.APP_CD)) AS APP_SUM
+		FROM 
+			ITG_MENU IM    
+		WHERE 
+			IM.MENU_CD = '000_000_000_000_000'
+			AND IM.USE_YN = 'Y'		    
+				</when>
+				<otherwise>
+		SELECT 
+		    (LISTAGG(IMA.APP_CD, ',') WITHIN GROUP(ORDER BY IMA.APP_CD)) AS APP_SUM
+		FROM 
+		    ITG_MENU_AUTH IMA, ITG_MENU IM    
+		WHERE 
+		    IMA.APP_CD = IM.APP_CD AND IMA.MENU_CD = IM.MENU_CD 
+		    AND IMA.MENU_CD = '000_000_000_000_000'
+		    AND IMA.USER_ID = #{userId} 
+		    AND IMA.ADM_YN = 'Y'
+		    AND IM.USE_YN = 'Y'	            	
+				</otherwise>
+			</choose>		
+	</select>
+
+</mapper> 

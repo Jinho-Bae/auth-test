@@ -1,0 +1,1380 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="MenuMapperNew">
+
+	<sql id="whereAppend">
+		<if test="menuDepth > -1">
+			AND IM.MENU_DEPTH = #{menuDepth}
+		</if>
+		<if test="appCd != null">
+			AND IM.APP_CD = #{appCd}
+		</if>
+		<if test="menuCd != null">
+			AND IM.MENU_CD = #{menuCd}
+		</if>			
+		<if test="menuCdPrefix != null">
+			AND (IM.MENU_CD LIKE #{menuCdPrefix} || '%' ESCAPE '\')
+		</if>		
+		<if test="searchWord !='' and searchWord != null">
+			AND (UPPER(IM.MENU_NM) LIKE '%' || UPPER(#{searchWord}) || '%' ESCAPE '\')
+		</if>
+		<if test="useYn != null">
+			AND IM.USE_YN = #{useYn}
+		</if>		
+	</sql>
+	
+	<sql id="whereAppendCheckingSM">
+		(
+			(
+					VAR_INPUT_EDIT_YN = 'Y'
+				AND
+					USER_ID IN (
+						SELECT
+						    user_id
+						FROM
+						    itg_menu_auth
+						WHERE
+						        app_cd = #{appCd}
+						    AND
+						        menu_cd = '000_000_000_000_000'
+						    AND
+						        adm_yn = 'Y'
+					
+					)
+			)
+			OR
+				VAR_INPUT_EDIT_YN = 'N'
+		)
+	</sql>
+
+	<!-- 메뉴 목록 (페이징X) -->
+	<select id="selectMenuList" parameterType="woori.itgmenu.service.MenuVO" resultType="HashMap">
+		/* MenuMapperNew.selectMenuList */
+		SELECT 
+			IM.APP_CD, IM.MENU_CD, IM.MENU_DEPTH, IM.MENU_URL, IM.MENU_NM, 
+			IM.MENU_TYPE, IM.VIEW_YN, IM.EDIT_YN, IM.USE_YN,
+			(SELECT COUNT(1) FROM ITG_MENU AA WHERE AA.APP_CD = IM.APP_CD AND AA.MENU_DEPTH = (IM.MENU_DEPTH+1) AND AA.MENU_CD LIKE SUBSTR(IM.MENU_CD, 0, 4*IM.MENU_DEPTH)||'%' ) AS CHILD_CNT,			
+			IM.FST_CRE_ID, IM.FST_CRE_DTM, IM.LST_CHG_ID, IM.LST_CHG_DTM
+		FROM 
+			ITG_MENU IM
+		WHERE 
+			1 = 1
+			<include refid="whereAppend"/>
+		ORDER BY IM.USE_YN DESC, IM.MENU_TYPE DESC, IM.ORDER_NUM ASC, IM.APP_CD ASC, IM.MENU_CD ASC
+	</select>
+	
+	<!-- 메뉴 목록 Hierarchical -->
+	<select id="selectMenuListHierarchy" parameterType="woori.itgmenu.service.MenuVO" resultType="HashMap">
+		/* MenuMapperNew.selectMenuListHierarchy */
+		SELECT 
+			APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, 
+			MENU_TYPE, VIEW_YN, EDIT_YN, USE_YN,
+			FST_CRE_ID, FST_CRE_DTM, LST_CHG_ID, LST_CHG_DTM
+		FROM 
+			ITG_MENU
+		WHERE 
+			APP_CD = #{appCd} 
+			AND (
+			<foreach collection="menuList" item="menu" open="(" close=")" separator=" OR ">
+				(MENU_DEPTH = #{menu.menuDepth} AND MENU_CD = #{menu.menuCd})
+			</foreach>			
+			)
+		ORDER BY USE_YN DESC, MENU_TYPE DESC, ORDER_NUM ASC, APP_CD ASC, MENU_CD ASC	
+	</select>	
+
+	<!-- 메뉴권한목록 OUTERJOIN -->
+	<select id="selectMenuAuthListWithUserIdGrpIdOuterJoin" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="HashMap">
+		/* MenuMapperNew.selectMenuAuthListWithUserIdGrpIdOuterJoin */
+		SELECT * FROM (
+			SELECT 
+				IM.APP_CD,
+				IM.MENU_CD,
+				IM.MENU_DEPTH,
+				IM.MENU_URL,
+				IM.MENU_NM, 
+				IM.MENU_TYPE,
+				IM.VIEW_YN,
+				IM.EDIT_YN,
+				IM.USE_YN,
+				(SELECT COUNT(1) FROM ITG_MENU AA WHERE AA.APP_CD = IM.APP_CD AND AA.MENU_DEPTH = (IM.MENU_DEPTH+1) AND AA.MENU_CD LIKE SUBSTR(IM.MENU_CD, 0, 4*IM.MENU_DEPTH)||'%' ) AS CHILD_CNT,
+				IMA.AUTH_TGT,
+				NVL(IMA.ADM_YN,'N')			AS ADM_YN,
+				NVL(IMA.VIEW_GRAY_YN,'N')	AS VIEW_GRAY_YN,
+				NVL(IMA.EDIT_GRAY_YN,'N') 	AS EDIT_GRAY_YN,
+				NVL(IMA.VIEW_AUTH_YN,'N') 	AS VIEW_AUTH_YN,
+				NVL(IMA.EDIT_AUTH_YN,'N') 	AS EDIT_AUTH_YN,
+				IMA.SR_NO,
+				IMA.FST_CRE_ID,
+				IMA.FST_CRE_DTM,
+				IMA.LST_CHG_ID,
+				IMA.LST_CHG_DTM
+			FROM 
+				ITG_MENU IM 
+				LEFT OUTER JOIN 
+				ITG_MENU_AUTH IMA
+			ON 
+				IM.USE_YN = 'Y'
+				AND IM.APP_CD = IMA.APP_CD 
+				AND IM.MENU_CD = IMA.MENU_CD 
+			<choose>
+				<when test="userId != null and userId != ''">
+				AND (IMA.USER_ID = #{userId})
+				</when>
+				<otherwise>
+					<if test="grpId > 0">
+				AND (IMA.GRP_ID = #{grpId})
+					</if>		
+				</otherwise>
+			</choose>			
+			ORDER BY IM.USE_YN DESC, IM.MENU_TYPE DESC, IM.ORDER_NUM ASC, IM.APP_CD ASC, IM.MENU_CD ASC
+		)
+		WHERE USE_YN = 'Y'	
+	</select>
+
+	<!-- 메뉴 상세 -->
+	<select id="selectMenuOne" parameterType="woori.itgmenu.service.MenuVO" resultType="HashMap">
+		/* MenuMapperNew.selectMenuOne */
+		SELECT 
+			APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, 
+			MENU_TYPE, VIEW_YN, EDIT_YN, USE_YN,
+			FST_CRE_ID, FST_CRE_DTM, LST_CHG_ID, LST_CHG_DTM
+		FROM 
+			ITG_MENU
+		WHERE 
+			APP_CD = #{appCd} 
+			AND MENU_CD = #{menuCd}
+	</select>
+
+	<!-- 메뉴 등록 -->
+	<insert id="insertMenu" parameterType="woori.itgmenu.service.MenuVO">
+		/* MenuMapperNew.insertMenu */
+		-- SET serveroutput ON;
+		DECLARE
+			VAR_AUTH_CNT NUMBER			:= 0;
+			VAR_TMP_ADM_YN VARCHAR2(1)	:= 'N';
+			VAR_SR_NO VARCHAR2(20) 		:= '신규메뉴 생성';
+			VAR_SR_DES VARCHAR2(300) 	:= '메뉴생성 시 사용자 권한 자동 부여';
+		BEGIN
+			INSERT INTO ITG_MENU ( 
+				APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, 
+				MENU_TYPE, VIEW_YN, EDIT_YN, USE_YN,
+				FST_CRE_ID, FST_CRE_DTM, LST_CHG_ID, LST_CHG_DTM
+			) VALUES (
+				#{appCd}, #{menuCd}, #{menuDepth}, #{menuUrl}, #{menuNm}, 
+				#{menuType}, #{viewYn}, #{editYn}, 'Y', 
+				#{fstCreId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'), #{lstChgId}, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+			);
+			-- 메뉴생성시 시스템 관리자의 권한도 디펄트로 부여한다.
+			-- STEP1 : ADM_YN 설정
+			IF #{menuCd} != '000_000_000_000_000' THEN 
+				VAR_TMP_ADM_YN := 'N';
+			ELSE
+				VAR_TMP_ADM_YN := 'Y';
+			END IF; 
+			-- STEP2 : 시스템 관리자 추출
+			FOR admin IN (
+				SELECT
+				    user_id
+				FROM
+				    itg_menu_auth
+				WHERE
+				        app_cd = #{appCd}
+				    AND
+				        menu_cd = '000_000_000_000_000'
+				    AND 
+				        adm_yn = 'Y'
+			)
+			-- STEP3 : LOOP
+			LOOP
+				-- STEP3-1 : 권한부여
+				INSERT INTO ITG_MENU_AUTH (
+					  APP_CD
+					, MENU_CD
+					, USER_ID
+					, GRP_ID
+					, AUTH_TGT
+					, ADM_YN
+					, VIEW_GRAY_YN
+					, EDIT_GRAY_YN
+					, VIEW_AUTH_YN
+					, EDIT_AUTH_YN
+					, SR_NO
+					, SR_DES
+					, FST_CRE_ID
+					, FST_CRE_DTM
+					, LST_CHG_ID
+					, LST_CHG_DTM
+				) VALUES (
+					  #{appCd}
+					, #{menuCd}
+					, admin.USER_ID
+					, 0
+					, 'USER'
+					, VAR_TMP_ADM_YN
+					, 'N'
+					, 'N'
+					, #{viewYn}
+					, #{editYn}
+					, VAR_SR_NO
+					, VAR_SR_DES
+					, #{fstCreId}
+					, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+					, #{lstChgId}
+					, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+				);
+				
+				-- STEP3-2 : 히스토리 적재
+				INSERT INTO ITG_MENU_AUTH_HIST
+				SELECT 
+					'C'										AS HST_CUD,
+					#{fstCreId}								AS HST_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+					#{appCd}								AS APP_CD,
+					#{menuCd}								AS MENU_CD,
+					admin.USER_ID							AS USER_ID,
+					0										AS GRP_ID,
+					#{viewYn}								AS VIEW_AUTH_YN,
+					#{editYn}								AS EDIT_AUTH_YN,
+					VAR_SR_NO								AS SR_NO,
+					VAR_SR_DES								AS SR_DES
+				FROM DUAL;
+
+			END LOOP;
+			
+			<if test="menuCdList != null and menuCdList.length != 0">
+			-- 신규 메뉴 APP의 1단계의 view권한 보유 사용자의 gray_yn ='Y'로 변경 (하위 전체 선택 > 일부 선택)
+			-- TODO: #{menuCdList[0]}가 1단계가 아닌 신규 (하위)메뉴의 바로 위 단계 (2,3,4가 될 수도 있음)이므로 수정 필요.
+			-- where 조건 (view_gray_yn = 'N') 에 부합하지 않지만 권한 갖고 있는 사람은 view_user에 담기지 않음 -> 해당 APP의 전체 권한 가진 사용자에게만 권한 부여
+			FOR view_user IN (
+				SELECT
+				    user_id
+				FROM
+				    itg_menu_auth
+				WHERE
+				        app_cd = #{appCd}
+				    AND
+				        menu_cd = #{menuCdList[0]}
+				    AND
+				        view_auth_yn = 'Y'
+				    AND
+				        view_gray_yn = 'N'
+				    AND
+				        user_id NOT IN (
+				            SELECT
+				                user_id 
+				            FROM 
+				                itg_users
+				            WHERE 
+				                    user_type = 'SS' 
+				                AND
+				                    user_id != 'grp'
+				            UNION
+				            SELECT
+				                user_id
+				            FROM
+				                itg_menu_auth
+				            WHERE
+				                    app_cd = #{appCd}
+				                AND
+				                    menu_cd = '000_000_000_000_000'
+				                AND
+				                    adm_yn = 'Y'
+				        )
+			)
+			
+			LOOP
+			<if test="authToUserYn == 'Y'.toString()">
+				-- 권한부여
+				INSERT INTO ITG_MENU_AUTH (
+					  APP_CD
+					, MENU_CD
+					, USER_ID
+					, GRP_ID
+					, AUTH_TGT
+					, ADM_YN
+					, VIEW_GRAY_YN
+					, EDIT_GRAY_YN
+					, VIEW_AUTH_YN
+					, EDIT_AUTH_YN
+					, SR_NO
+					, SR_DES
+					, FST_CRE_ID
+					, FST_CRE_DTM
+					, LST_CHG_ID
+					, LST_CHG_DTM
+				) VALUES (
+					  #{appCd}
+					, #{menuCd}
+					, view_user.USER_ID
+					, 0
+					, 'USER'
+					, 'N'
+					, 'N'
+					, 'N'
+					, #{viewYn}
+					, 'N'
+					, VAR_SR_NO
+					, VAR_SR_DES
+					, #{fstCreId}
+					, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+					, #{lstChgId}
+					, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+				)
+				;
+				-- 히스토리 적재
+				INSERT INTO ITG_MENU_AUTH_HIST
+				SELECT 
+					'C'										AS HST_CUD,
+					#{fstCreId}								AS HST_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+					#{appCd}								AS APP_CD,
+					#{menuCd}								AS MENU_CD,
+					view_user.USER_ID						AS USER_ID,
+					0										AS GRP_ID,
+					#{viewYn}								AS VIEW_AUTH_YN,
+					'N'										AS EDIT_AUTH_YN,
+					VAR_SR_NO								AS SR_NO,
+					VAR_SR_DES								AS SR_DES
+				FROM DUAL
+				;
+			</if>
+			<if test="authToUserYn == 'N'.toString()">
+				UPDATE itg_menu_auth
+				SET
+				    view_gray_yn = 'Y'
+				WHERE
+				        app_cd = #{appCd}
+				    AND
+				        menu_cd IN
+					<foreach collection="menuCdList" item="item" separator="," open="(" close=")">
+				        #{item}
+					</foreach>
+				    AND
+				        user_id = view_user.USER_ID
+				;
+				-- TODO: 히스토리 적재 추가 필요
+			</if>
+			END LOOP;
+			
+			-- 신규 메뉴 APP의 1단계의 edit권한 보유 사용자의 gray_yn ='Y'로 변경 (하위 전체 선택 > 일부 선택)
+			-- TODO: #{menuCdList[0]}가 1단계가 아닌 신규 (하위)메뉴의 바로 위 단계 (2,3,4가 될 수도 있음)이므로 수정 필요.
+			IF #{editYn} = 'Y' THEN
+				FOR edit_user IN (
+					SELECT
+					    user_id
+					FROM
+					    itg_menu_auth
+					WHERE
+					        app_cd = #{appCd}
+					    AND
+					        menu_cd = #{menuCdList[0]}
+					    AND
+					        edit_auth_yn = 'Y'
+					    AND
+					        edit_gray_yn = 'N'
+					    AND
+					        user_id NOT IN (
+					            SELECT
+					                user_id 
+					            FROM 
+					                itg_users
+					            WHERE 
+					                    user_type = 'SS' 
+					                AND
+					                    user_id != 'grp'
+					            UNION
+					            SELECT
+					                user_id
+					            FROM
+					                itg_menu_auth
+					            WHERE
+					                    app_cd = #{appCd}
+					                AND
+					                    menu_cd = '000_000_000_000_000'
+					                AND
+					                    adm_yn = 'Y'
+					        )
+				)
+				
+				LOOP
+				<if test="authToUserYn == 'Y'.toString()">
+					-- 권한부여 (update)
+					UPDATE itg_menu_auth
+					SET
+					    edit_auth_yn = #{editYn}
+					WHERE
+					    user_id = edit_user.USER_ID
+					AND
+					    app_cd = #{appCd}
+					AND
+					    menu_cd = #{menuCd}
+				    ;
+					-- 히스토리 적재
+					INSERT INTO ITG_MENU_AUTH_HIST
+					SELECT 
+						'U'										AS HST_CUD,
+						#{fstCreId}								AS HST_ID,
+						TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+						#{appCd}								AS APP_CD,
+						#{menuCd}								AS MENU_CD,
+						edit_user.USER_ID						AS USER_ID,
+						0										AS GRP_ID,
+						#{viewYn}								AS VIEW_AUTH_YN,
+						#{editYn}								AS EDIT_AUTH_YN,
+						VAR_SR_NO								AS SR_NO,
+						VAR_SR_DES								AS SR_DES
+					FROM DUAL
+					;
+				</if>
+				<if test="authToUserYn == 'N'.toString()">
+					UPDATE itg_menu_auth
+					SET
+					    edit_gray_yn = 'Y'
+					WHERE
+					        app_cd = #{appCd}
+					    AND
+					        menu_cd IN
+						<foreach collection="menuCdList" item="item" separator="," open="(" close=")">
+					        #{item}
+						</foreach>
+					    AND
+					        user_id = edit_user.USER_ID
+					;
+					-- TODO: 히스토리 적재 추가 필요
+				</if>
+				END LOOP;
+			END IF;
+			</if>
+		END;
+	</insert>
+
+	<!-- 메뉴 수정 -->
+	<update id="updateMenu" parameterType="woori.itgmenu.service.MenuVO">
+		/* MenuMapperNew.updateMenu */
+		-- SET serveroutput ON;
+		DECLARE
+			VAR_INPUT_VIEW_YN VARCHAR2(1)			:= #{viewYn};
+			VAR_INPUT_EDIT_YN VARCHAR2(1)			:= #{editYn};
+			VAR_SR_NO VARCHAR2(20) 					:= '메뉴 속성 수정';
+			VAR_SR_DES VARCHAR2(300) 				:= '메뉴 속성 view,edit 수정시 기존 권한 수정';
+			VAR_VIEW_YN VARCHAR2(1)				:= '';
+		BEGIN
+			-- STEP1 : ITG_MENU 업데이트		
+			UPDATE ITG_MENU SET
+				MENU_URL	= #{menuUrl}, 
+				MENU_NM		= #{menuNm},
+				MENU_TYPE	= #{menuType}, 
+				VIEW_YN		= VAR_INPUT_VIEW_YN,
+				EDIT_YN		= VAR_INPUT_EDIT_YN,
+				LST_CHG_ID	= #{lstChgId}, 
+				LST_CHG_DTM	= TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+			WHERE 
+				APP_CD = #{appCd} 
+				AND MENU_CD = #{menuCd}
+				AND MENU_DEPTH = #{menuDepth};
+			
+			-- STEP2 : 히스토리 UPDATE로 적재
+			INSERT INTO ITG_MENU_AUTH_HIST
+			SELECT 
+				'U'										AS HST_CUD,
+				#{lstChgId}								AS HST_ID,
+				TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+				APP_CD,
+				MENU_CD,
+				USER_ID,
+				0										AS GRP_ID,
+				VAR_INPUT_VIEW_YN						AS VIEW_AUTH_YN,
+				VAR_INPUT_EDIT_YN						AS EDIT_AUTH_YN,
+				VAR_SR_NO								AS SR_NO,
+				VAR_SR_DES								AS SR_DES
+			FROM ITG_MENU_AUTH
+			WHERE (APP_CD, MENU_CD, USER_ID, GRP_ID) IN (
+			    SELECT 
+			        APP_CD, MENU_CD, USER_ID, GRP_ID 
+			    FROM (
+			        SELECT 
+			            CASE WHEN ((VAR_INPUT_VIEW_YN !=  NVL(VIEW_AUTH_YN,'N')) OR (VAR_INPUT_EDIT_YN != NVL(EDIT_AUTH_YN,'N'))) THEN 'Y' ELSE 'N' END IS_MODIFY_YN, 
+			            APP_CD, MENU_CD, USER_ID, GRP_ID 
+			        FROM 
+			            ITG_MENU_AUTH
+			        WHERE 
+			            APP_CD = #{appCd} 
+			            AND MENU_CD = #{menuCd}
+			    )
+			    WHERE IS_MODIFY_YN = 'Y'
+			)
+				AND
+			<include refid="whereAppendCheckingSM"/>
+			;
+						
+			-- STEP3 : ITG_MENU_AUTH 업데이트
+			UPDATE ITG_MENU_AUTH SET
+			    VIEW_AUTH_YN = VAR_INPUT_VIEW_YN,
+			    EDIT_AUTH_YN = VAR_INPUT_EDIT_YN
+			WHERE (APP_CD, MENU_CD, USER_ID, GRP_ID) IN (
+			    SELECT 
+			        APP_CD, MENU_CD, USER_ID, GRP_ID 
+			    FROM (
+			        SELECT 
+			            CASE WHEN ((VAR_INPUT_VIEW_YN !=  NVL(VIEW_AUTH_YN,'N')) OR (VAR_INPUT_EDIT_YN != NVL(EDIT_AUTH_YN,'N'))) THEN 'Y' ELSE 'N' END IS_MODIFY_YN, 
+			            NVL(VIEW_AUTH_YN,'N') AS VIEW_AUTH_YN, 
+			            NVL(EDIT_AUTH_YN,'N') AS EDIT_AUTH_YN, 
+			            APP_CD, MENU_CD, USER_ID, GRP_ID 
+			        FROM 
+			            ITG_MENU_AUTH
+			        WHERE 
+			            APP_CD = #{appCd} 
+			            AND MENU_CD = #{menuCd}
+			    )
+			    WHERE IS_MODIFY_YN = 'Y'
+			)
+				AND
+			<include refid="whereAppendCheckingSM"/>
+			;
+			
+		END;
+	</update>
+
+	<!-- 메뉴 활성/비활성 -->
+	<update id="useYnUpdate" parameterType="woori.itgmenu.service.MenuVO">
+		/* MenuMapperNew.useYnUpdate */
+		-- SET serveroutput ON;
+		DECLARE
+			VAR_HST_CUD VARCHAR2(1)					:= '';
+			VAR_INPUT_USE_YN VARCHAR2(1)			:= #{useYn};
+			VAR_INPUT_APP_CD VARCHAR2(32)			:= #{appCd};
+			VAR_SR_NO VARCHAR2(20) 					:= '비활성메뉴 활성화';
+			VAR_SR_DES VARCHAR2(300) 				:= '비활성메뉴 활성화 시 슈퍼관리자 권한 자동부여';
+			VAR_TMP_ADM_YN VARCHAR2(1)				:= '';
+		BEGIN
+			-- ITG_MENU 업데이트
+			UPDATE ITG_MENU 
+			SET	USE_YN = VAR_INPUT_USE_YN
+				, LST_CHG_ID = #{lstChgId}
+				, LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+			WHERE 
+				APP_CD = VAR_INPUT_APP_CD 
+			<if test="menuCdPrefix != null and menuCdPrefix != '000_000_000_000_000'">
+				AND (MENU_CD LIKE #{menuCdPrefix} || '%' ESCAPE '\')
+			</if>
+			;
+			
+			-- 메뉴활성화시 슈퍼관리자의 권한도 디펄트로 부여한다.
+			IF VAR_INPUT_USE_YN = 'Y' THEN
+				-- STEP1 : 슈퍼관리자*메뉴추출 (권한데이터의 존재여부도 OUTERJOIN으로 한번에 해결한다)
+				FOR menu IN (
+					SELECT
+						IUIM.USER_ID, IUIM.APP_CD, IUIM.MENU_CD, NVL(IUIM.VIEW_YN,'N') AS VIEW_YN, NVL(IUIM.EDIT_YN,'N') AS EDIT_YN, 
+						NVL(IMA.VIEW_AUTH_YN,'N') AS VIEW_AUTH_YN, NVL(IMA.EDIT_AUTH_YN,'N') AS EDIT_AUTH_YN, IMA.USER_ID AS AUTH_USER_ID
+					FROM 
+						(
+							SELECT 
+								IU.USER_ID, IM.APP_CD, IM.MENU_CD, IM.VIEW_YN, IM.EDIT_YN
+							FROM 
+								ITG_USERS IU,
+								ITG_MENU IM 
+							WHERE 
+								IU.USER_TYPE = 'SS' AND IU.USER_ID != 'grp'
+								-- 위에서 이미 'Y'로 업데이트 되어있는 상태이므로, IM.USE_YN = 'Y' 조건 사용
+								AND IM.USE_YN = 'Y' AND IM.APP_CD = VAR_INPUT_APP_CD
+						) IUIM
+						LEFT OUTER JOIN
+						ITG_MENU_AUTH IMA
+					ON
+						IUIM.APP_CD = IMA.APP_CD 
+						AND IUIM.MENU_CD = IMA.MENU_CD 
+						AND IUIM.USER_ID = IMA.USER_ID
+					ORDER BY IUIM.APP_CD, IUIM.USER_ID
+				)
+		        
+				-- STEP2 : LOOP
+				LOOP
+					-- STEP2-1 : 해당APP의 최상위 메뉴가 아닐 경우엔 ADM_YN을 'N'로 디펄트값 셋팅
+					IF menu.MENU_CD != '000_000_000_000_000' THEN 
+						VAR_TMP_ADM_YN := 'N';
+					ELSE
+						VAR_TMP_ADM_YN := 'Y';
+					END IF;
+		
+					--dbms_output.put_line(menu.USER_ID || ' / ' || menu.APP_CD || ' / ' || menu.MENU_CD || ' / ' || menu.VIEW_YN || ' / ' || menu.EDIT_YN || ' / ' || menu.VIEW_AUTH_YN || ' / ' || menu.EDIT_AUTH_YN || ' / ' || menu.AUTH_USER_ID);
+		
+					-- STEP2-1 : 권한데이터 INSERT 또는 UPDATE
+					-- 기존 데이터 無 (VAR_HST_CUD는 C)
+					IF NVL(menu.AUTH_USER_ID,'EMPTY') = 'EMPTY' THEN 
+						--dbms_output.put_line('기존 데이터 無');
+						VAR_HST_CUD := 'C';
+						INSERT INTO ITG_MENU_AUTH (
+							  APP_CD
+							, MENU_CD
+							, USER_ID
+							, GRP_ID
+							, AUTH_TGT
+							, ADM_YN
+							, VIEW_GRAY_YN
+							, EDIT_GRAY_YN
+							, VIEW_AUTH_YN
+							, EDIT_AUTH_YN
+							, SR_NO
+							, SR_DES
+							, FST_CRE_ID
+							, FST_CRE_DTM
+							, LST_CHG_ID
+							, LST_CHG_DTM
+						) VALUES (
+							  menu.APP_CD
+							, menu.MENU_CD
+							, menu.USER_ID
+							, 0
+							, 'USER'
+							, VAR_TMP_ADM_YN
+							, 'N'
+							, 'N'
+							, menu.VIEW_YN
+							, menu.EDIT_YN
+							, VAR_SR_NO
+							, VAR_SR_DES
+							, #{lstChgId}
+							, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+							, #{lstChgId}
+							, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+						);
+					-- 기존 데이터 有 (VAR_HST_CUD는 U)
+					ELSE
+						--dbms_output.put_line('기존 데이터 有');
+						-- 기존데이터의 ~AUTH_YN 비교하여 차이점이 있는 데이터만 UPDATE
+						IF menu.VIEW_YN != menu.VIEW_AUTH_YN OR menu.EDIT_YN != menu.EDIT_AUTH_YN THEN 
+							VAR_HST_CUD := 'U';
+							UPDATE ITG_MENU_AUTH IMA
+							SET   IMA.ADM_YN = VAR_TMP_ADM_YN
+								, IMA.VIEW_GRAY_YN = 'N'
+								, IMA.EDIT_GRAY_YN = 'N'
+								, IMA.VIEW_AUTH_YN = menu.VIEW_YN
+								, IMA.EDIT_AUTH_YN = menu.EDIT_YN
+								, IMA.SR_NO = VAR_SR_NO
+								, IMA.SR_DES = VAR_SR_DES
+								, IMA.LST_CHG_ID = #{lstChgId}
+								, IMA.LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+							WHERE 
+								APP_CD = menu.APP_CD 
+								AND MENU_CD = menu.MENU_CD
+								AND USER_ID = menu.USER_ID
+								AND GRP_ID = 0;
+						END IF;
+					END IF;
+		
+					-- STEP2-2 : 히스토리 적재
+					IF VAR_HST_CUD = 'U' OR VAR_HST_CUD = 'C' THEN
+						INSERT INTO ITG_MENU_AUTH_HIST
+						SELECT 
+							VAR_HST_CUD								AS HST_CUD,
+							#{lstChgId}								AS HST_ID,
+							TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+							menu.APP_CD								AS APP_CD,
+							menu.MENU_CD							AS MENU_CD,
+							menu.USER_ID							AS USER_ID,
+							0										AS GRP_ID,
+							menu.VIEW_YN							AS VIEW_AUTH_YN,
+							menu.EDIT_YN							AS EDIT_AUTH_YN,
+							VAR_SR_NO								AS SR_NO,
+							VAR_SR_DES								AS SR_DES
+						FROM DUAL;
+					END IF;
+		
+					-- VAR_HST_CUD 초기화
+					VAR_HST_CUD := '';
+		
+				END LOOP;
+				
+			-- 메뉴 비활성화시 해당 메뉴에 대해 권한 일괄 회수
+			ELSE
+				-- STEP1 : SR_NO, SR_DES 재정의
+				VAR_SR_NO  	:= '활성메뉴 비활성화';
+				VAR_SR_DES 	:= '활성메뉴 비활성화 시 권한 일괄 회수';			
+			
+				-- STEP2 : 히스토리 DELETE로 적재
+				INSERT INTO ITG_MENU_AUTH_HIST
+				SELECT 
+					'D'										AS HST_CUD,
+					#{lstChgId}								AS HST_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+					APP_CD,
+					MENU_CD,
+					USER_ID,
+					0										AS GRP_ID,
+					'N'										AS VIEW_AUTH_YN,
+					'N'										AS EDIT_AUTH_YN,
+					VAR_SR_NO								AS SR_NO,
+					VAR_SR_DES								AS SR_DES
+				FROM ITG_MENU_AUTH
+				WHERE APP_CD = VAR_INPUT_APP_CD				
+				<if test="menuCdPrefix != null and menuCdPrefix != '000_000_000_000_000'">
+					AND (MENU_CD LIKE #{menuCdPrefix} || '%' ESCAPE '\')
+				</if>;
+
+				-- STEP3 : AUTH DELETE
+				DELETE FROM ITG_MENU_AUTH
+				WHERE APP_CD = VAR_INPUT_APP_CD				
+				<if test="menuCdPrefix != null and menuCdPrefix != '000_000_000_000_000'">
+					AND (MENU_CD LIKE #{menuCdPrefix} || '%' ESCAPE '\')
+				</if>;				
+				
+			END IF;
+		
+		END;
+	</update>
+
+	<!-- 메뉴 COUNT -->
+	<select id="selectMenuCnt" parameterType="woori.itgmenu.service.MenuVO" resultType="int">
+		/* MenuMapperNew.selectMenuCnt */
+		SELECT 
+			COUNT(*) CNT
+		FROM 
+			ITG_MENU IM
+		WHERE 1=1
+		<include refid="whereAppend"/>
+	</select>
+
+
+	<!-- 관리자YN Merge -->
+	<update id="mergeAdmYn" parameterType="woori.itgmenu.service.MenuAuthVO">
+		/* MenuMapperNew.mergeAdmYn */
+		-- SET serveroutput ON;
+		DECLARE
+			VAR_IS_MODIFY_YN VARCHAR2(1)		:= 'N';
+			VAR_DEPTH0_AUTH_CNT NUMBER			:= 0;
+			VAR_INPUT_USER_TYPE VARCHAR2(2)		:= #{userType};
+			VAR_INPUT_APP_CD VARCHAR2(32)		:= #{appCd};
+			VAR_INPUT_USER_ID VARCHAR2(30)		:= #{userId};
+			VAR_INPUT_ADM_YN VARCHAR2(1)		:= #{admYn};
+			VAR_ORG_ADM_YN VARCHAR2(1)			:= '';
+			VAR_HST_CUD VARCHAR2(1)				:= '';
+			VAR_TMP_VIEW_AUTH_YN VARCHAR2(1)	:= '';
+			VAR_TMP_EDIT_AUTH_YN VARCHAR2(1)	:= '';
+		    VAR_TMP_INPUT_ADM_YN VARCHAR2(1)	:= '';
+		BEGIN
+		
+			-- MENU_CD = '000_000_000_000_000'인 해당APP의 최상위 메뉴 데이터 존재여부 확인
+			SELECT 
+				COUNT(USER_ID) INTO VAR_DEPTH0_AUTH_CNT 
+			FROM ITG_MENU_AUTH IMA 
+			WHERE IMA.APP_CD = VAR_INPUT_APP_CD AND IMA.MENU_CD = '000_000_000_000_000' AND IMA.USER_ID = VAR_INPUT_USER_ID AND IMA.GRP_ID = 0;
+		
+			-- VAR_IS_MODIFY_YN 확인
+			IF VAR_DEPTH0_AUTH_CNT = 1 THEN
+				-- 기존 권한데이터의 ADM_YN 추출
+				SELECT 
+					NVL(IMA.ADM_YN,'N') INTO VAR_ORG_ADM_YN
+				FROM ITG_MENU_AUTH IMA 
+				WHERE IMA.APP_CD = VAR_INPUT_APP_CD AND IMA.MENU_CD = '000_000_000_000_000' AND IMA.USER_ID = VAR_INPUT_USER_ID AND IMA.GRP_ID = 0;
+		
+				IF VAR_INPUT_ADM_YN != VAR_ORG_ADM_YN THEN
+					VAR_IS_MODIFY_YN := 'Y';
+		        ELSE    
+		            VAR_IS_MODIFY_YN := 'N';
+				END IF;
+			ELSE
+				-- 데이터가 기존에 없던 상황일때도, 데이터를 변경하는것으로 FLAG를 잡는다
+				VAR_IS_MODIFY_YN := 'Y';
+			END IF;
+		
+			-- 기존 ADM_YN과 새로 입력한 ADM_YN이 서로 틀릴때 액션을 취한다.(체크=>언체크 또는 언체크=>체크)
+			-- 통합권한관리자는 변경여부와 상관없이 항상 수정되어야 할 데이터가 있어서, 이 IF문에 포함한다.
+			IF VAR_IS_MODIFY_YN = 'Y' OR VAR_INPUT_APP_CD = 'itg_authmgr' THEN
+				-- 해당 APP의 모든 메뉴 추출 (권한데이터의 존재여부도 OUTERJOIN으로 한번에 해결한다)
+				FOR menu IN (
+					SELECT
+						IM.APP_CD, IM.MENU_CD, NVL(IM.VIEW_YN,'N') AS VIEW_YN, NVL(IM.EDIT_YN,'N') AS EDIT_YN, IMA.USER_ID 
+					FROM 
+						(SELECT APP_CD, MENU_CD, NVL(VIEW_YN,'N') AS VIEW_YN, NVL(EDIT_YN,'N') AS EDIT_YN FROM ITG_MENU WHERE USE_YN = 'Y' AND APP_CD = VAR_INPUT_APP_CD) IM
+						LEFT OUTER JOIN
+						ITG_MENU_AUTH IMA
+					ON
+						IM.APP_CD = IMA.APP_CD 
+						AND IM.MENU_CD = IMA.MENU_CD 
+						AND IMA.USER_ID = VAR_INPUT_USER_ID
+					ORDER BY MENU_CD    
+				)
+		
+				LOOP
+					dbms_output.put_line( menu.APP_CD || ' / ' || menu.MENU_CD  || ' / ' || menu.VIEW_YN  || ' / ' || menu.EDIT_YN || ' / ' || menu.USER_ID || ' / ' || NVL(menu.USER_ID,'EMPTY') );
+		
+					-- 해당APP의 최상위 메뉴가 아닐 경우엔 ADM_YN을 'N'로 디펄트값 셋팅
+					IF menu.MENU_CD != '000_000_000_000_000' THEN 
+						VAR_TMP_INPUT_ADM_YN := 'N';
+					ELSE
+						VAR_TMP_INPUT_ADM_YN := VAR_INPUT_ADM_YN;
+					END IF;
+		
+		
+		
+					IF VAR_INPUT_APP_CD = 'itg_authmgr' THEN
+						dbms_output.put_line('----itg_authmgr is TRUE');
+						-- UR은 무조건 LOOP돌면서 다 삭제
+						IF VAR_INPUT_USER_TYPE = 'UR' THEN
+							IF NVL(menu.USER_ID,'EMPTY') != 'EMPTY' THEN
+								VAR_HST_CUD := 'D';
+								dbms_output.put_line('        ###DELETE');
+								DELETE FROM ITG_MENU_AUTH 
+								WHERE 
+									APP_CD = menu.APP_CD 
+									AND MENU_CD = menu.MENU_CD
+									AND USER_ID = VAR_INPUT_USER_ID
+									AND GRP_ID = 0;
+							END IF;  
+						-- 슈퍼관리자는 LOOP돌면서 다 권한 부여
+						ELSIF VAR_INPUT_USER_TYPE = 'SS' THEN
+							-- SS는 VIEW_YN,EDIT_YN => 아래값으로 픽스
+							menu.VIEW_YN := 'Y';
+							menu.EDIT_YN := 'N';
+		
+							-- 기존 데이터 無 (VAR_HST_CUD는 C)
+							IF NVL(menu.USER_ID,'EMPTY') = 'EMPTY' THEN 
+								VAR_HST_CUD := 'C';
+								dbms_output.put_line('        ###INSERT');
+								INSERT INTO ITG_MENU_AUTH (
+									  APP_CD
+									, MENU_CD
+									, USER_ID
+									, GRP_ID
+									, AUTH_TGT
+									, ADM_YN
+									, VIEW_GRAY_YN
+									, EDIT_GRAY_YN
+									, VIEW_AUTH_YN
+									, EDIT_AUTH_YN
+									, SR_NO
+									, SR_DES
+									, FST_CRE_ID
+									, FST_CRE_DTM
+									, LST_CHG_ID
+									, LST_CHG_DTM
+								) VALUES (
+									  menu.APP_CD
+									, menu.MENU_CD
+									, VAR_INPUT_USER_ID
+									, 0
+									, 'USER'
+									, VAR_TMP_INPUT_ADM_YN
+									, 'N'
+									, 'N'
+									, menu.VIEW_YN
+									, menu.EDIT_YN
+									, #{srNo}
+									, #{srDes}
+									, #{fstCreId}
+									, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+									, #{lstChgId}
+									, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+								);
+							-- 기존 데이터 有 (VAR_HST_CUD는 U) - 슈퍼관리자는 D는 없음
+							ELSE
+								VAR_HST_CUD := 'U';
+								dbms_output.put_line('        ###UPDATE');
+								UPDATE ITG_MENU_AUTH IMA
+								SET   IMA.ADM_YN = VAR_TMP_INPUT_ADM_YN
+									, IMA.VIEW_GRAY_YN = 'N'
+									, IMA.EDIT_GRAY_YN = 'N'
+									, IMA.VIEW_AUTH_YN = menu.VIEW_YN
+									, IMA.EDIT_AUTH_YN = menu.EDIT_YN
+									, IMA.SR_NO = #{srNo}
+									, IMA.SR_DES = #{srDes}
+									, IMA.LST_CHG_ID = #{lstChgId}
+									, IMA.LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+								WHERE 
+									APP_CD = menu.APP_CD 
+									AND MENU_CD = menu.MENU_CD
+									AND USER_ID = VAR_INPUT_USER_ID
+									AND GRP_ID = 0;
+							END IF;
+						-- 시스템매니저는 001(관리자관리),004(메뉴관리)는 뺴고 권한을 부여해야 한다.
+						ELSIF VAR_INPUT_USER_TYPE = 'SM' THEN
+							IF menu.MENU_CD = '001_000_000_000_000' OR menu.MENU_CD = '004_000_000_000_000' THEN
+								-- 기존 데이터가 있다면 삭제
+								IF NVL(menu.USER_ID,'EMPTY') != 'EMPTY' THEN 
+									VAR_HST_CUD := 'D';
+									dbms_output.put_line('        ###DELETE');
+									DELETE FROM ITG_MENU_AUTH 
+									WHERE 
+										APP_CD = menu.APP_CD 
+										AND MENU_CD = menu.MENU_CD
+										AND USER_ID = VAR_INPUT_USER_ID
+										AND GRP_ID = 0;  
+								END IF;
+							ELSE
+								-- 기존 데이터 無 (VAR_HST_CUD는 C)
+								IF NVL(menu.USER_ID,'EMPTY') = 'EMPTY' THEN 
+									VAR_HST_CUD := 'C';
+									dbms_output.put_line('        ###INSERT');
+									INSERT INTO ITG_MENU_AUTH (
+										  APP_CD
+										, MENU_CD
+										, USER_ID
+										, GRP_ID
+										, AUTH_TGT
+										, ADM_YN
+										, VIEW_GRAY_YN
+										, EDIT_GRAY_YN
+										, VIEW_AUTH_YN
+										, EDIT_AUTH_YN
+										, SR_NO
+										, SR_DES
+										, FST_CRE_ID
+										, FST_CRE_DTM
+										, LST_CHG_ID
+										, LST_CHG_DTM
+									) VALUES (
+										  menu.APP_CD
+										, menu.MENU_CD
+										, VAR_INPUT_USER_ID
+										, 0
+										, 'USER'
+										, VAR_TMP_INPUT_ADM_YN
+										, 'N'
+										, 'N'
+										, menu.VIEW_YN
+										, menu.EDIT_YN
+										, #{srNo}
+										, #{srDes}
+										, #{fstCreId}
+										, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+										, #{lstChgId}
+										, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+									);
+								-- 기존 데이터 有 (VAR_HST_CUD는 U) - 슈퍼관리자는 D는 없음
+								ELSE
+									dbms_output.put_line('    기존 데이터 有');
+									VAR_HST_CUD := 'U';
+									dbms_output.put_line('        ###UPDATE');
+									UPDATE ITG_MENU_AUTH IMA
+									SET   IMA.ADM_YN = VAR_TMP_INPUT_ADM_YN
+										, IMA.VIEW_GRAY_YN = 'N'
+										, IMA.EDIT_GRAY_YN = 'N'
+										, IMA.VIEW_AUTH_YN = menu.VIEW_YN
+										, IMA.EDIT_AUTH_YN = menu.EDIT_YN
+										, IMA.SR_NO = #{srNo}
+										, IMA.SR_DES = #{srDes}
+										, IMA.LST_CHG_ID = #{lstChgId}
+										, IMA.LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+									WHERE 
+										APP_CD = menu.APP_CD 
+										AND MENU_CD = menu.MENU_CD
+										AND USER_ID = VAR_INPUT_USER_ID
+										AND GRP_ID = 0;  
+								END IF;
+							END IF;
+						END IF;
+		
+					ELSE
+						dbms_output.put_line('----itg_authmgr is FALSE');
+						-- 기존 데이터 無 (VAR_HST_CUD는 C)
+						IF NVL(menu.USER_ID,'EMPTY') = 'EMPTY' THEN 
+							dbms_output.put_line('    기존 데이터 無');
+							-- 사용자가 체크박스 체크한 경우
+							IF VAR_INPUT_ADM_YN = 'Y' THEN
+								VAR_HST_CUD := 'C';
+								dbms_output.put_line('        ###INSERT');
+								INSERT INTO ITG_MENU_AUTH (
+									  APP_CD
+									, MENU_CD
+									, USER_ID
+									, GRP_ID
+									, AUTH_TGT
+									, ADM_YN
+									, VIEW_GRAY_YN
+									, EDIT_GRAY_YN
+									, VIEW_AUTH_YN
+									, EDIT_AUTH_YN
+									, SR_NO
+									, SR_DES
+									, FST_CRE_ID
+									, FST_CRE_DTM
+									, LST_CHG_ID
+									, LST_CHG_DTM
+								) VALUES (
+									  menu.APP_CD
+									, menu.MENU_CD
+									, VAR_INPUT_USER_ID
+									, 0
+									, 'USER'
+									, VAR_TMP_INPUT_ADM_YN
+									, 'N'
+									, 'N'
+									, menu.VIEW_YN
+									, menu.EDIT_YN
+									, #{srNo}
+									, #{srDes}
+									, #{fstCreId}
+									, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+									, #{lstChgId}
+									, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+								);
+							END IF;
+		
+						-- 기존 데이터 有 (VAR_HST_CUD는 U 또는 D)
+						ELSE
+							dbms_output.put_line('    기존 데이터 有');
+							-- 사용자가 체크박스 체크한 경우
+							IF VAR_INPUT_ADM_YN = 'Y' THEN 
+								VAR_HST_CUD := 'U';
+								dbms_output.put_line('        ###UPDATE');
+								UPDATE ITG_MENU_AUTH IMA
+								SET   IMA.ADM_YN = VAR_TMP_INPUT_ADM_YN
+									, IMA.VIEW_GRAY_YN = 'N'
+									, IMA.EDIT_GRAY_YN = 'N'
+									, IMA.VIEW_AUTH_YN = menu.VIEW_YN
+									, IMA.EDIT_AUTH_YN = menu.EDIT_YN
+									, IMA.SR_NO = #{srNo}
+									, IMA.SR_DES = #{srDes}
+									, IMA.LST_CHG_ID = #{lstChgId}
+									, IMA.LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+								WHERE 
+									APP_CD = menu.APP_CD 
+									AND MENU_CD = menu.MENU_CD
+									AND USER_ID = VAR_INPUT_USER_ID
+									AND GRP_ID = 0;  
+							-- 사용자가 체크박스 체크해제한 경우
+							ELSIF VAR_INPUT_ADM_YN = 'N' THEN 
+								IF NVL(menu.USER_ID,'EMPTY') != 'EMPTY' THEN
+									VAR_HST_CUD := 'D';
+									dbms_output.put_line('        ###DELETE');
+									DELETE FROM ITG_MENU_AUTH 
+									WHERE 
+										APP_CD = menu.APP_CD 
+										AND MENU_CD = menu.MENU_CD
+										AND USER_ID = VAR_INPUT_USER_ID
+										AND GRP_ID = 0;
+								END IF;  
+							END IF;
+		
+						END IF;
+					END IF;
+		
+					-- 히스토리 적재
+		            dbms_output.put_line('    #VAR_HST_CUD = ' || VAR_HST_CUD);
+					IF VAR_HST_CUD = 'U' OR VAR_HST_CUD = 'C' THEN
+						VAR_TMP_VIEW_AUTH_YN := menu.VIEW_YN;
+						VAR_TMP_EDIT_AUTH_YN := menu.EDIT_YN;
+					ELSIF VAR_HST_CUD = 'D' THEN 
+						VAR_TMP_VIEW_AUTH_YN := 'N';
+						VAR_TMP_EDIT_AUTH_YN := 'N';
+					END IF;
+					
+					IF VAR_HST_CUD IS NOT NULL THEN
+						INSERT INTO ITG_MENU_AUTH_HIST
+						SELECT 
+							VAR_HST_CUD								AS HST_CUD,
+							#{fstCreId}								AS HST_ID,
+							TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+							menu.APP_CD								AS APP_CD,
+							menu.MENU_CD							AS MENU_CD,
+							VAR_INPUT_USER_ID						AS USER_ID,
+							0										AS GRP_ID,
+							VAR_TMP_VIEW_AUTH_YN					AS VIEW_AUTH_YN,
+							VAR_TMP_EDIT_AUTH_YN					AS EDIT_AUTH_YN,
+							#{srNo}									AS SR_NO,
+							#{srDes}								AS SR_DES
+						FROM DUAL;
+					END IF;
+					
+		            -- VAR_HST_CUD 초기화
+		            VAR_HST_CUD := '';
+		
+				END LOOP;
+			
+			END IF;
+		
+		END;
+	</update>
+
+
+	<!-- 메뉴권한 Merge -->
+	<update id="mergeMenuAuth" parameterType="woori.itgmenu.service.MenuAuthVO">
+		/* MenuMapperNew.mergeMenuAuth */
+		-- SET serveroutput ON;
+		DECLARE
+			AUTH_CNT NUMBER := 0;
+			INPUT_APP_CD CONSTANT VARCHAR2(32)			:= #{appCd};
+			INPUT_MENU_CD CONSTANT VARCHAR2(32)			:= #{menuCd};
+			INPUT_USER_ID CONSTANT VARCHAR2(30)			:= #{userId};
+			INPUT_GRP_ID NUMBER							:= #{grpId};
+			INPUT_AUTH_TGT CONSTANT VARCHAR2(32)		:= #{authTgt};
+			INPUT_VIEW_GRAY_YN CONSTANT VARCHAR2(1)		:= #{viewGrayYn};
+			INPUT_EDIT_GRAY_YN CONSTANT VARCHAR2(1)		:= #{editGrayYn};
+			INPUT_VIEW_AUTH_YN CONSTANT VARCHAR2(1)		:= #{viewAuthYn};
+			INPUT_EDIT_AUTH_YN CONSTANT VARCHAR2(1)		:= #{editAuthYn};
+			INPUT_SR_NO CONSTANT VARCHAR2(20)			:= #{srNo};
+			INPUT_SR_DES CONSTANT VARCHAR2(300)			:= #{srDes};
+			INPUT_FST_CRE_ID CONSTANT VARCHAR2(10)		:= #{fstCreId};
+			INPUT_LST_CHG_ID CONSTANT VARCHAR2(10)		:= #{lstChgId};
+			HST_CUD VARCHAR2(1) := '';
+			ORG_VIEW_GRAY_YN VARCHAR2(1);
+			ORG_EDIT_GRAY_YN VARCHAR2(1);
+			ORG_VIEW_AUTH_YN VARCHAR2(1);
+			ORG_EDIT_AUTH_YN VARCHAR2(1);
+		
+		BEGIN
+			-- 기존 권한데이터 count
+			SELECT 
+				COUNT(USER_ID) INTO AUTH_CNT 
+			FROM ITG_MENU_AUTH IMA 
+			WHERE IMA.APP_CD = INPUT_APP_CD AND IMA.MENU_CD = INPUT_MENU_CD AND IMA.USER_ID = INPUT_USER_ID AND IMA.GRP_ID = INPUT_GRP_ID;
+		
+			-- case1 : 기존 권한데이터 존재함
+			IF AUTH_CNT = 1 THEN
+				-- 기존 권한데이터의 VIEW권한,EDIT권한 추출, VIEW_GRAY_YN,EDIT_GRAY_YN도 추가로 추출
+				SELECT 
+					NVL(VIEW_GRAY_YN,'N'), NVL(EDIT_GRAY_YN,'N'), VIEW_AUTH_YN, EDIT_AUTH_YN INTO ORG_VIEW_GRAY_YN, ORG_EDIT_GRAY_YN, ORG_VIEW_AUTH_YN, ORG_EDIT_AUTH_YN 
+				FROM ITG_MENU_AUTH IMA 
+				WHERE IMA.APP_CD = INPUT_APP_CD AND IMA.MENU_CD = INPUT_MENU_CD AND IMA.USER_ID = INPUT_USER_ID AND IMA.GRP_ID = INPUT_GRP_ID;
+				-- 기존데이터 있을시엔 Update 또는 Delete
+				IF INPUT_EDIT_AUTH_YN = 'Y' THEN
+					IF (ORG_VIEW_AUTH_YN = 'Y' AND ORG_EDIT_AUTH_YN = 'N') OR (ORG_VIEW_AUTH_YN = 'N' AND ORG_EDIT_AUTH_YN = 'N') THEN
+						HST_CUD := 'U';
+					END IF;
+				ELSIF INPUT_VIEW_AUTH_YN = 'Y' AND INPUT_EDIT_AUTH_YN = 'N' THEN
+					IF (ORG_VIEW_AUTH_YN = 'N' AND ORG_EDIT_AUTH_YN = 'N') OR (ORG_VIEW_AUTH_YN = 'Y' AND ORG_EDIT_AUTH_YN = 'Y') THEN
+						HST_CUD := 'U';
+					END IF;
+				ELSIF INPUT_VIEW_AUTH_YN = 'N' AND INPUT_EDIT_AUTH_YN = 'N' THEN
+					HST_CUD := 'D';
+				END IF;
+				-- ★권한데이터 AUTH_YN은 변동이 없으나 GRAY_YN이 변동이 있으면, GRAY_YN만 업데이트 해주어야 한다★ : 이거 중요함!!!
+				IF INPUT_VIEW_GRAY_YN != ORG_VIEW_GRAY_YN OR INPUT_EDIT_GRAY_YN != ORG_EDIT_GRAY_YN THEN
+					UPDATE ITG_MENU_AUTH IMA
+					SET   IMA.VIEW_GRAY_YN = INPUT_VIEW_GRAY_YN
+						, IMA.EDIT_GRAY_YN = INPUT_EDIT_GRAY_YN
+					WHERE IMA.APP_CD = INPUT_APP_CD AND IMA.MENU_CD = INPUT_MENU_CD AND IMA.USER_ID = INPUT_USER_ID AND IMA.GRP_ID = INPUT_GRP_ID;
+				END IF;
+		
+				IF HST_CUD = 'U' THEN
+					UPDATE ITG_MENU_AUTH IMA
+					SET   IMA.AUTH_TGT = INPUT_AUTH_TGT
+						, IMA.VIEW_GRAY_YN = INPUT_VIEW_GRAY_YN
+						, IMA.EDIT_GRAY_YN = INPUT_EDIT_GRAY_YN
+						, IMA.VIEW_AUTH_YN = INPUT_VIEW_AUTH_YN
+						, IMA.EDIT_AUTH_YN = INPUT_EDIT_AUTH_YN
+						, IMA.SR_NO = INPUT_SR_NO
+						, IMA.SR_DES = INPUT_SR_DES
+						, IMA.LST_CHG_ID = INPUT_LST_CHG_ID
+						, IMA.LST_CHG_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+					WHERE IMA.APP_CD = INPUT_APP_CD AND IMA.MENU_CD = INPUT_MENU_CD AND IMA.USER_ID = INPUT_USER_ID AND IMA.GRP_ID = INPUT_GRP_ID;
+				ELSIF HST_CUD = 'D' THEN
+					DELETE FROM ITG_MENU_AUTH IMA
+					WHERE IMA.APP_CD = INPUT_APP_CD AND IMA.MENU_CD = INPUT_MENU_CD AND IMA.USER_ID = INPUT_USER_ID AND IMA.GRP_ID = INPUT_GRP_ID;
+				END IF;
+		
+			-- case2 : 기존 권한데이터 없음
+			ELSE
+				-- 권한이 하나라도 체크되어 있는 데이터만 INSERT
+				IF INPUT_VIEW_AUTH_YN = 'Y' THEN
+					-- 기존데이터 없을시엔 Create
+					HST_CUD := 'C';
+					INSERT INTO ITG_MENU_AUTH (
+						  APP_CD
+						, MENU_CD
+						, USER_ID
+						, GRP_ID
+						, AUTH_TGT
+						, ADM_YN
+						, VIEW_GRAY_YN
+						, EDIT_GRAY_YN
+						, VIEW_AUTH_YN
+						, EDIT_AUTH_YN
+						, SR_NO
+						, SR_DES
+						, FST_CRE_ID
+						, FST_CRE_DTM
+						, LST_CHG_ID
+						, LST_CHG_DTM
+					) VALUES (
+						  INPUT_APP_CD
+						, INPUT_MENU_CD
+						, INPUT_USER_ID
+						, INPUT_GRP_ID
+						, INPUT_AUTH_TGT
+						, 'N'
+						, INPUT_VIEW_GRAY_YN
+						, INPUT_EDIT_GRAY_YN
+						, INPUT_VIEW_AUTH_YN
+						, INPUT_EDIT_AUTH_YN
+						, INPUT_SR_NO
+						, INPUT_SR_DES
+						, INPUT_FST_CRE_ID
+						, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+						, INPUT_LST_CHG_ID
+						, TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+					);
+				END IF;
+			END IF;
+		
+			IF HST_CUD = 'U' OR HST_CUD = 'D' OR HST_CUD = 'C' THEN
+				INSERT INTO ITG_MENU_AUTH_HIST
+				SELECT 
+					HST_CUD									AS HST_CUD,
+					INPUT_FST_CRE_ID						AS HST_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,
+					INPUT_APP_CD							AS APP_CD,
+					INPUT_MENU_CD							AS MENU_CD,
+					INPUT_USER_ID							AS USER_ID,
+					0										AS GRP_ID,
+					INPUT_VIEW_AUTH_YN						AS VIEW_AUTH_YN,
+					INPUT_EDIT_AUTH_YN						AS EDIT_AUTH_YN,
+					INPUT_SR_NO								AS SR_NO,
+					INPUT_SR_DES							AS SR_DES
+				FROM DUAL;
+			END IF;
+		
+		END;		
+	</update>
+	
+	<select id="selectMenuAuthCnt" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="int">
+		/* MenuMapperNew.selectMenuAuthCnt */
+		SELECT COUNT(1) AS CNT 
+		FROM ITG_MENU_AUTH
+		WHERE 
+			APP_CD = #{appCd}
+			AND MENU_CD = #{menuCd}
+			AND USER_ID = #{userId}
+			AND GRP_ID = #{grpId}
+	</select>
+
+	<!-- 메뉴권한 목록 추출 by appCd && (userId 또는 grpId) -->
+	<select id="selectMenuAuthList" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="HashMap">
+		/* MenuMapperNew.selectMenuAuthList */
+		SELECT 
+		    APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, AUTH_LV
+		FROM (
+		    SELECT 
+		        APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, AUTH_LV,
+		        ROW_NUMBER() OVER(PARTITION BY APP_CD, MENU_CD ORDER BY ORDER_NUM ASC, APP_CD ASC, MENU_CD ASC, AUTH_LV DESC) AS ROWNO
+		    FROM (    
+		        SELECT 
+		            IM.APP_CD, IM.MENU_CD, IM.MENU_DEPTH, IM.MENU_URL, IM.MENU_NM, IM.ORDER_NUM, IMAA.USER_ID, IMAA.GRP_ID, IMAA.AUTH_TGT, 		
+		            CASE 
+		                WHEN (SELECT USER_TYPE FROM ITG_USERS WHERE USER_ID = #{userId}) = 'SS' THEN 3
+		                ELSE NVL(IMAA.AUTH_LV,0)
+		            END AS AUTH_LV         
+		        FROM
+		            ITG_MENU IM,
+		            (
+		                SELECT 
+		                    APP_CD,MENU_CD,USER_ID,GRP_ID,AUTH_TGT,
+		                    CASE 
+						        WHEN EDIT_AUTH_YN = 'Y' THEN 3
+						        WHEN (EDIT_AUTH_YN != 'Y' OR EDIT_AUTH_YN IS NULL) AND VIEW_AUTH_YN = 'Y' THEN 1
+						        WHEN (EDIT_AUTH_YN != 'Y' OR EDIT_AUTH_YN IS NULL) AND (VIEW_AUTH_YN != 'Y' OR VIEW_AUTH_YN IS NULL) THEN 0			                    
+		                        ELSE 0
+		                    END AS AUTH_LV            
+		                FROM ITG_MENU_AUTH IMA  
+		                WHERE
+		                    USER_ID = #{userId}
+		                    OR GRP_ID IN (SELECT GRP_ID FROM ITG_GROUPS_MEMBER WHERE USER_ID = #{userId})        
+		            ) IMAA
+		        WHERE    
+		            IM.USE_YN = 'Y'
+				<if test="appCd !='' and appCd != null">
+					AND IM.APP_CD = #{appCd}
+				</if>		            
+		            AND IM.APP_CD = IMAA.APP_CD(+)
+		            AND IM.MENU_CD = IMAA.MENU_CD(+)
+		    )
+		)
+		WHERE ROWNO = 1		
+	</select>	
+	
+	<!-- 특정 한명의 관리자시스템 권한 추출 -->
+	<select id="selectMgrMenuAuthList" parameterType="woori.itgmenu.service.MenuAuthVO" resultType="HashMap">
+		/* MenuMapperNew.selectMgrMenuAuthList */
+		SELECT 
+			USER_TYPE, APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, ORDER_NUM, USE_YN, MENU_TYPE,
+			CASE 
+				WHEN USER_TYPE = 'SS' THEN 3
+				ELSE AUTH_LV
+			END AS AUTH_LV	
+		FROM (	
+			SELECT
+				USER_TYPE, APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, AUTH_LV, ORDER_NUM, USE_YN, MENU_TYPE, 
+				ROW_NUMBER() OVER(PARTITION BY APP_CD, MENU_CD ORDER BY ORDER_NUM ASC, APP_CD ASC, MENU_CD ASC, AUTH_LV DESC) AS ROWNO
+			FROM (   
+				SELECT 
+					USER_TYPE, APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, ORDER_NUM, USE_YN, MENU_TYPE, 
+					CASE 
+						WHEN EDIT_AUTH_YN = 'Y' THEN 3
+						WHEN (EDIT_AUTH_YN != 'Y' OR EDIT_AUTH_YN IS NULL) AND VIEW_AUTH_YN = 'Y' THEN 1
+						WHEN (EDIT_AUTH_YN != 'Y' OR EDIT_AUTH_YN IS NULL) AND (VIEW_AUTH_YN != 'Y' OR VIEW_AUTH_YN IS NULL) THEN 0					
+						ELSE 0
+					END AS AUTH_LV
+				FROM (
+					SELECT 
+						(SELECT USER_TYPE FROM ITG_USERS WHERE USER_ID = #{userId}) AS USER_TYPE,		
+						IM.APP_CD, IM.MENU_CD, IM.MENU_DEPTH, IM.MENU_URL, IM.MENU_NM, IM.ORDER_NUM, IM.USE_YN, IM.MENU_TYPE, 
+						IMA.VIEW_AUTH_YN, IMA.EDIT_AUTH_YN
+					FROM 
+						(SELECT APP_CD, MENU_CD, MENU_DEPTH, MENU_URL, MENU_NM, MENU_TYPE, USE_YN, ORDER_NUM FROM ITG_MENU WHERE USE_YN = 'Y' AND MENU_TYPE = 'ADM') IM
+						LEFT OUTER JOIN 
+						ITG_MENU_AUTH IMA
+					ON 
+						IM.APP_CD = IMA.APP_CD 
+						AND IM.MENU_CD = IMA.MENU_CD 
+						AND (
+							IMA.USER_ID = #{userId}
+							OR IMA.GRP_ID IN (SELECT GRP_ID FROM ITG_GROUPS_MEMBER WHERE USER_ID = #{userId})
+						)
+					ORDER BY IM.USE_YN DESC, IM.MENU_TYPE DESC, IM.ORDER_NUM ASC, IM.APP_CD ASC, IM.MENU_CD ASC		
+				)  
+			)
+		)
+		WHERE ROWNO = 1	
+		ORDER BY USE_YN DESC, MENU_TYPE DESC, ORDER_NUM ASC, APP_CD ASC, MENU_CD ASC 	
+	</select>
+	
+	<insert id="insertChildMenuAuth" parameterType="woori.itgmenu.service.MenuAuthVO">
+		/* MenuMapperNew.insertChildMenuAuth */
+		INSERT INTO ITG_MENU_AUTH (APP_CD, MENU_CD, USER_ID, GRP_ID, AUTH_TGT, VIEW_AUTH_YN, EDIT_AUTH_YN, SR_NO, SR_DES, FST_CRE_ID, FST_CRE_DTM, LST_CHG_ID, LST_CHG_DTM)
+		SELECT 
+		    APP_CD, MENU_CD, 
+		    #{userId} AS USER_ID,
+		    0 AS GRP_ID,
+		    'USER' AS AUTH_TGT,
+	        #{viewAuthYn} AS VIEW_AUTH_YN,
+	        #{editAuthYn} AS EDIT_AUTH_YN,
+	        #{srNo} AS SR_NO,
+	        #{srDes} AS SR_DES,
+		    #{fstCreId} AS FST_CRE_ID,
+			TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+		    #{lstChgId} AS LST_CHG_ID,
+			TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+		FROM ITG_MENU WHERE APP_CD = #{appCd} AND MENU_CD != '000_000_000_000_000'		
+	</insert>
+	
+	<delete id="deleteChildMenuAuth" parameterType="woori.itgmenu.service.MenuAuthVO">
+		/* MenuMapperNew.deleteChildMenuAuth */
+		DELETE FROM ITG_MENU_AUTH 
+		WHERE APP_CD = #{appCd} AND MENU_CD != '000_000_000_000_000' AND USER_ID = #{userId}
+	</delete>	
+
+	<insert id="insertItgAuthmgrForSm" parameterType="woori.itgmenu.service.MenuAuthVO">
+		/* MenuMapperNew.insertItgAuthmgrForSm */
+		INSERT INTO ITG_MENU_AUTH (APP_CD, MENU_CD, USER_ID, GRP_ID, AUTH_TGT, VIEW_AUTH_YN, EDIT_AUTH_YN, FST_CRE_ID, FST_CRE_DTM, LST_CHG_ID, LST_CHG_DTM)
+		SELECT 
+		    APP_CD, MENU_CD, 
+		    #{userId} AS USER_ID,
+		    0 AS GRP_ID,
+		    'USER' AS AUTH_TGT,
+		    'Y' AS VIEW_AUTH_YN,
+		    'N' AS EDIT_AUTH_YN,
+		    #{fstCreId} AS FST_CRE_ID,
+			TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+		    #{lstChgId} AS LST_CHG_ID,
+			TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+		FROM ITG_MENU WHERE APP_CD = 'itg_authmgr' AND MENU_CD in ('002_000_000_000_000','003_000_000_000_000')
+	</insert>
+	
+<!-- 
+	<delete id="deleteItgAuthmgrForSm" parameterType="woori.itgmenu.service.MenuAuthVO">
+		/* MenuMapperNew.deleteItgAuthmgrForSm */
+		DELETE FROM ITG_MENU_AUTH 
+		WHERE APP_CD = 'itg_authmgr' AND MENU_CD in ('000_000_000_000_000','002_000_000_000_000','003_000_000_000_000') AND USER_ID = #{userId}
+	</delete>	
+ -->
+</mapper> 

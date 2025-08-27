@@ -1,0 +1,1173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="AuditMapper">
+	<select id="selectAuthMartSubMenu" parameterType="woori.itgaudit.dto.AuditCondition" resultType="woori.itgaudit.dto.AuditResponse">
+		/* AuditMapper.selectAuthMartSubMenu */
+		SELECT
+			ROWNUM AS "order",
+		    nvl(menu_nm_top, '-') AS menuNmTop,
+		    nvl(menu_nm, '-') AS menuNm,
+		    nvl(user_dept_cd, '-') AS userDeptCd,
+		    nvl(user_dept_nm, '-') AS userDeptNm,
+		    nvl(user_id, '-') AS userId,
+		    nvl(user_nm, '-') AS userNm,
+		    auth_yn AS authYn,
+		    nvl(hst_dtm_c, '-') AS hstDtmC,
+		    nvl(max_access_dtm, '-') AS maxAccessDtm,
+		    nvl(hst_dtm_d, '-') AS hstDtmD,
+		    nvl(sr_no_c, '-') AS srNoC,
+		    nvl(sr_no_d, '-') AS srNoD
+		FROM
+		    (
+		        SELECT
+		            d.menu_nm AS menu_nm_top,
+		            f.menu_nm,
+		            e.user_dept_cd,
+		            e.user_dept_nm,
+		            b.user_id,
+		            e.user_nm,
+		            f.menu_cd,
+		            nvl(
+		                c.view_auth_yn,
+		                'N'
+		            ) AS auth_yn,
+		            substr(
+		                b.hst_dtm_c,
+		                1,
+		                8
+		            ) AS hst_dtm_c,
+		            substr(
+		                a.max_access_dtm,
+		                1,
+		                8
+		            ) AS max_access_dtm,
+		                CASE
+		                    WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y' THEN ''
+		                    ELSE substr(
+		                        nvl(
+		                            b.hst_dtm_d,
+		                            ''
+		                        ),
+		                        1,
+		                        8
+		                    )
+		                END
+		            AS hst_dtm_d,-- 권한만료일의 경우 권한이 존재하면 권한만료일이 표시되면 안되기 때문에 처리 (회수 후 재부여 경우의 처리)
+		                CASE
+		                    WHEN b.sr_no_c = 'BATCH'     THEN '배치-신규직원'
+		                    WHEN b.sr_no_c = '신규메뉴 생성'   THEN '배치-신규메뉴생성'
+		                    WHEN b.sr_no_c = '비활성메뉴 활성화' THEN '배치-메뉴활성화'
+		                    WHEN b.sr_no_c = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_c LIKE 'C%'
+		                        OR
+		                            b.sr_no_c LIKE 'R%'
+		                        OR
+		                            b.sr_no_c LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_c) = 13
+		                    THEN b.sr_no_c
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_c,-- 'BATCH','신규메뉴 생성','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		                CASE
+		                	WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y' THEN ''
+		                    WHEN
+		                        e.user_nm IS NULL
+		                    AND
+		                        b.sr_no_c = b.sr_no_d
+		                    THEN '배치-퇴사'
+		                    WHEN b.sr_no_d = 'BATCH'     THEN '배치-장기미접속/부서이동'
+		                    WHEN b.sr_no_d = '활성메뉴 비활성화' THEN '배치-메뉴비활성화'
+		                    WHEN b.sr_no_d = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_d LIKE 'C%'
+		                        OR
+		                            b.sr_no_d LIKE 'R%'
+		                        OR
+		                            b.sr_no_d LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_d) = 13
+		                    THEN b.sr_no_d
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_d -- '퇴사','BATCH','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		        FROM
+		            (
+		                SELECT
+		                    user_id,
+		                    app_cd,
+		                    menu_cd,
+		                    MAX(access_dtm) AS max_access_dtm
+		                FROM
+		                    itg_user_log
+		                GROUP BY
+		                    user_id,
+		                    app_cd,
+		                    menu_cd
+		            ) a
+		            RIGHT OUTER JOIN (
+		        -------------------------------
+		                SELECT
+		                    imahc.user_id AS user_id,
+		                    imahc.app_cd AS app_cd,
+		                    imahc.menu_cd AS menu_cd,
+		                    imahc.hst_dtm_c AS hst_dtm_c,
+		                    imahc.sr_no_c AS sr_no_c,
+		                    imahd.hst_dtm_d AS hst_dtm_d,
+		                    imahd.sr_no_d AS sr_no_d
+		                FROM
+		                    (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_c,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_c
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'C'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahc
+		                    LEFT OUTER JOIN (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_d,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_d
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'D'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahd ON
+		                        imahc.user_id = imahd.user_id
+		                    AND
+		                        imahc.app_cd = imahd.app_cd
+		                    AND
+		                        imahc.menu_cd = imahd.menu_cd
+		        -------------------------------
+		            ) b ON
+		                a.user_id = b.user_id
+		            AND
+		                a.app_cd = b.app_cd
+		            AND
+		                a.menu_cd = b.menu_cd
+		            LEFT OUTER JOIN itg_menu_auth c ON
+		                b.user_id = c.user_id
+		            AND
+		                b.app_cd = c.app_cd
+		            AND
+		                b.menu_cd = c.menu_cd
+		            INNER JOIN itg_menu d ON
+		                b.app_cd = d.app_cd
+		            AND
+		                d.menu_cd = '000_000_000_000_000'
+		            LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+		            INNER JOIN itg_menu f ON
+		                b.app_cd = f.app_cd
+		            AND
+		                b.menu_cd = f.menu_cd
+		        WHERE
+		--  SUBSTR(b.hst_dtm_c,1,8) >= '20230101'
+					<if test='authYn == null or authYn == "ALL"'>
+		            (
+		                    nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y'
+		                OR
+		                    b.hst_dtm_d IS NOT NULL
+		            ) -- (권한이 있음 OR 회수일이 있음) 조건 == (권한이 없음 AND 회수일이 없음) 조건의 역 : 부여 후 회수하지 않았는데 권한없는 경우를 제외하고 조회함을 의미
+					</if>
+					<if test='authYn != null and authYn == "Y"'>
+						nvl(
+							c.view_auth_yn,
+							'N'
+						) = 'Y'
+					</if>
+					<if test='authYn != null and authYn == "N"'>
+					(
+							nvl(
+								c.view_auth_yn,
+								'N'
+							) = 'N'
+						AND
+							b.hst_dtm_d IS NOT NULL
+					)
+					</if>
+		    
+		-- ############### 필터 조건들 (일자,메뉴,부서(코드),행번,이름) ###############
+		-- 일자
+			<if test='criteria != null and criteria != "" and startDate != null and endDate != null'>
+			<choose>
+				<when test='criteria == "1"'>
+		-- 일자 - 권한부여일
+		    AND
+		        substr(b.hst_dtm_c,1,8) BETWEEN #{startDate} AND #{endDate}
+				</when>
+				<when test='criteria == "2"'>
+		-- 일자 - 최종접속일
+		    AND
+		        substr(a.max_access_dtm,1,8) BETWEEN #{startDate} AND #{endDate}
+				</when>
+				<when test='criteria == "3"'>
+		-- 일자 - 권한회수일
+		    AND
+		        CASE WHEN
+		            nvl(c.view_auth_yn,'N') = 'Y'
+		            THEN ''
+		        ELSE
+		            substr( nvl(b.hst_dtm_d,''),1,8 )
+		    END BETWEEN #{startDate} AND #{endDate}
+				</when>
+			</choose>
+			</if>
+		-- 메뉴
+			<if test='appCd != null and appCd.length != 0'>
+		             AND
+		                b.app_cd IN (
+				<foreach collection="appCd" item="item" separator=",">
+		                	#{item}
+		        </foreach>
+		                )
+		    </if>
+		
+		-- 부서
+			<if test='userDeptCd != null and userDeptCd != ""'>
+		            AND
+		                e.user_dept_cd LIKE '%' || #{userDeptCd} || '%'
+		    </if>
+			<if test='userDeptNm != null and userDeptNm != ""'>
+					AND
+						UPPER(e.user_dept_nm) LIKE '%' || UPPER(#{userDeptNm}) || '%'
+		    </if>
+		
+		-- 행번
+			<if test='userId != null and userId != ""'>
+		            AND
+		                b.user_id LIKE '%' || #{userId} || '%'
+			</if>
+		-- 직원명
+			<if test='userNm != null and userNm != ""'>
+		            AND
+		                e.user_nm LIKE '%' || #{userNm} || '%'
+		    </if>
+		-- ############### 필터 조건들 ###############
+		        ORDER BY
+		            d.menu_nm,
+		            e.user_id,
+		            f.menu_cd
+		    )
+			<if test="pageSize != 0 and pageNo != 0">
+				OFFSET (#{pageSize} * (#{pageNo} - 1)) ROWS FETCH NEXT #{pageSize} ROWS ONLY
+			</if>
+			<if test="pageSize == 0 and pageNo == 0 and limit != 0">
+				OFFSET #{offset} ROWS FETCH FIRST #{limit} ROWS ONLY
+			</if>
+	</select>
+	<select id="selectAuthMartTopMenu" parameterType="woori.itgaudit.dto.AuditCondition" resultType="woori.itgaudit.dto.AuditResponse">
+		SELECT
+			ROWNUM AS "order",
+			RES.*
+		FROM
+		(
+		SELECT
+		    nvl(menu_nm_top, '-') AS menuNmTop,
+		    '-' AS menuNm,
+		    nvl(user_dept_cd, '-') AS userDeptCd,
+		    nvl(user_dept_nm, '-') AS userDeptNm,
+		    nvl(user_id, '-') AS userId,
+		    nvl(user_nm, '-') AS userNm,
+		    MAX(
+		        auth_yn
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ) AS authYn,
+		    nvl(MAX(
+		        hst_dtm_c
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ), '-') AS hstDtmC,
+		    nvl(MAX(max_access_dtm), '-') AS maxAccessDtm,
+		    nvl(MAX(
+		        hst_dtm_d
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ), '-') AS hstDtmD,
+		    nvl(MAX(
+		        sr_no_c
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ), '-') AS srNoC,
+		    nvl(MAX(
+		        sr_no_d
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ), '-') AS srNoD
+		FROM
+		    (
+		        SELECT
+		            b.menu_cd,
+		            d.menu_nm AS menu_nm_top,
+		            f.menu_nm,
+		            e.user_dept_cd,
+		            e.user_dept_nm,
+		            b.user_id,
+		                CASE
+		                    WHEN b.sr_no_c = 'BATCH'     THEN '배치-신규직원'
+		                    WHEN b.sr_no_c = '신규메뉴 생성'   THEN '배치-신규메뉴생성'
+		                    WHEN b.sr_no_c = '비활성메뉴 활성화' THEN '배치-메뉴활성화'
+		                    WHEN b.sr_no_c = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_c LIKE 'C%'
+		                        OR
+		                            b.sr_no_c LIKE 'R%'
+		                        OR
+		                            b.sr_no_c LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_c) = 13
+		                    THEN b.sr_no_c
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_c,-- 'BATCH','신규메뉴 생성','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		                CASE
+		                	WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y' THEN ''
+		                    WHEN
+		                        e.user_nm IS NULL
+		                    AND
+		                        b.sr_no_c = b.sr_no_d
+		                    THEN '배치-퇴사'
+		                    WHEN b.sr_no_d = 'BATCH'     THEN '배치-장기미접속/부서이동'
+		                    WHEN b.sr_no_d = '활성메뉴 비활성화' THEN '배치-메뉴비활성화'
+		                    WHEN b.sr_no_d = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_d LIKE 'C%'
+		                        OR
+		                            b.sr_no_d LIKE 'R%'
+		                        OR
+		                            b.sr_no_d LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_d) = 13
+		                    THEN b.sr_no_d
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_d,-- '퇴사','BATCH','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		            e.user_nm,
+		            substr(
+		                b.hst_dtm_c,
+		                1,
+		                8
+		            ) AS hst_dtm_c,
+		            substr(
+		                a.max_access_dtm,
+		                1,
+		                8
+		            ) AS max_access_dtm,
+		                CASE
+		                    WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y'THEN ''
+		                    ELSE substr(
+		                        nvl(
+		                            b.hst_dtm_d,
+		                            ''
+		                        ),
+		                        1,
+		                        8
+		                    )
+		                END
+		            AS hst_dtm_d,-- 권한만료일의 경우 권한이 존재하면 권한만료일이 표시되면 안되기 때문에 처리 (회수 후 재부여 경우의 처리)
+		            nvl(
+		                c.view_auth_yn,
+		                'N'
+		            ) AS auth_yn
+		        FROM
+		            (
+		                SELECT
+		                    user_id,
+		                    app_cd,
+		                    menu_cd,
+		                    MAX(access_dtm) AS max_access_dtm
+		                FROM
+		                    itg_user_log
+		                GROUP BY
+		                    user_id,
+		                    app_cd,
+		                    menu_cd
+		            ) a
+		            RIGHT OUTER JOIN (
+				        -------------------------------
+		                SELECT
+		                    imahc.user_id AS user_id,
+		                    imahc.app_cd AS app_cd,
+		                    imahc.menu_cd AS menu_cd,
+		                    imahc.hst_dtm_c AS hst_dtm_c,
+		                    imahc.sr_no_c AS sr_no_c,
+		                    imahd.hst_dtm_d AS hst_dtm_d,
+		                    imahd.sr_no_d AS sr_no_d
+		                FROM
+		                    (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_c,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_c
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'C'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahc
+		                    LEFT OUTER JOIN (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_d,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_d
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'D'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahd ON
+		                        imahc.user_id = imahd.user_id
+		                    AND
+		                        imahc.app_cd = imahd.app_cd
+		                    AND
+		                        imahc.menu_cd = imahd.menu_cd
+				        -------------------------------
+		            ) b ON
+		                a.user_id = b.user_id
+		            AND
+		                a.app_cd = b.app_cd
+		            AND
+		                a.menu_cd = b.menu_cd
+		            LEFT OUTER JOIN itg_menu_auth c ON
+		                b.user_id = c.user_id
+		            AND
+		                b.app_cd = c.app_cd
+		            AND
+		                b.menu_cd = c.menu_cd
+		            INNER JOIN itg_menu d ON
+		                b.app_cd = d.app_cd
+		            AND
+		                d.menu_cd = '000_000_000_000_000'
+		            LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+		            INNER JOIN itg_menu f ON
+		                b.app_cd = f.app_cd
+		            AND
+		                b.menu_cd = f.menu_cd
+		        WHERE
+					1=1
+		-- ############### 필터 조건들 (메뉴,부서(코드),행번,이름) ###############
+				-- 메뉴
+			<if test='appCd != null and appCd.length != 0'>
+		             AND
+		                b.app_cd IN (
+				<foreach collection="appCd" item="item" separator=",">
+		                	#{item}
+		        </foreach>
+		                )
+			</if>
+				
+				-- 부서
+			<if test='userDeptCd != null and userDeptCd != ""'>
+		            AND
+		                e.user_dept_cd LIKE '%' || #{userDeptCd} || '%'
+			</if>
+			<if test='userDeptNm != null and userDeptNm != ""'>
+		            AND
+		                UPPER(e.user_dept_nm) LIKE '%' || UPPER(#{userDeptNm}) || '%'
+			</if>
+				-- 행번
+			<if test='userId != null and userId != ""'>
+		            AND
+		                b.user_id LIKE '%' || #{userId} || '%'
+			</if>
+				-- 직원명
+			<if test='userNm != null and userNm != ""'>
+		            AND
+		                e.user_nm LIKE '%' || #{userNm} || '%'
+			</if>
+				-- ############### 필터 조건들 ###############
+		        ORDER BY
+		            d.menu_nm,
+		            e.user_id,
+		            f.menu_cd
+			)
+		GROUP BY
+		    menu_nm_top,
+		    user_dept_nm,
+		    user_id,
+		    user_nm,
+		    user_dept_cd
+		) RES
+		WHERE
+				-- ############### 필터 조건들 (권한보유여부,일자) ###############
+			<if test='authYn == null or authYn == "ALL"'>
+            (
+                    nvl(
+                        authYn,
+                        'N'
+                    ) = 'Y'
+                OR
+                    hstDtmD != '-'
+            ) -- (권한이 있음 OR 회수일이 있음) 조건 == (권한이 없음 AND 회수일이 없음) 조건의 역 : 부여 후 회수하지 않았는데 권한없는 경우를 제외하고 조회함을 의미
+			</if>
+			<if test='authYn != null and authYn == "Y"'>
+				nvl(
+					authYn,
+					'N'
+				) = 'Y'
+			</if>
+			<if test='authYn != null and authYn == "N"'>
+			(
+					nvl(
+						authYn,
+						'N'
+					) = 'N'
+				AND
+					hstDtmD != '-'
+			)
+			</if>
+		-- 일자
+	<if test='criteria != null and criteria != "" and startDate != null and endDate != null'>
+	<choose>
+		<when test='criteria == "1"'>
+		-- 일자 - 권한부여일
+		    AND
+		        hstDtmC BETWEEN #{startDate} AND #{endDate}
+		</when>
+		<when test='criteria == "2"'>
+		-- 일자 - 최종접속일
+		    AND
+		        maxAccessDtm BETWEEN #{startDate} AND #{endDate}
+		</when>
+		<when test='criteria == "3"'>
+		-- 일자 - 권한회수일
+		    AND
+		        hstDtmD BETWEEN #{startDate} AND #{endDate}
+		</when>
+	</choose>
+	</if>
+				-- ############### 필터 조건들 ###############
+	    <if test="pageSize != 0 and pageNo != 0">
+			OFFSET (#{pageSize} * (#{pageNo} - 1)) ROWS FETCH NEXT #{pageSize} ROWS ONLY
+		</if>
+		<if test="pageSize == 0 and pageNo == 0 and limit != 0">
+			OFFSET #{offset} ROWS FETCH FIRST #{limit} ROWS ONLY
+		</if>
+	</select>
+	<select id="selectAuthMartSubMenuCount" parameterType="woori.itgaudit.dto.AuditCondition" resultType="int">
+		/* AuditMapper.selectAuthMartSubMenuCount */
+		SELECT
+		    count(*) AS count
+		FROM
+		    (
+		        SELECT
+		            d.menu_nm AS menu_nm_top,
+		            f.menu_nm,
+		            e.user_dept_cd,
+		            e.user_dept_nm,
+		            b.user_id,
+		            e.user_nm,
+		            f.menu_cd,
+		            nvl(
+		                c.view_auth_yn,
+		                'N'
+		            ) AS auth_yn,
+		            substr(
+		                b.hst_dtm_c,
+		                1,
+		                8
+		            ) AS hst_dtm_c,
+		            substr(
+		                a.max_access_dtm,
+		                1,
+		                8
+		            ) AS max_access_dtm,
+		                CASE
+		                    WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y' THEN ''
+		                    ELSE substr(
+		                        nvl(
+		                            b.hst_dtm_d,
+		                            ''
+		                        ),
+		                        1,
+		                        8
+		                    )
+		                END
+		            AS hst_dtm_d,-- 권한만료일의 경우 권한이 존재하면 권한만료일이 표시되면 안되기 때문에 처리 (회수 후 재부여 경우의 처리)
+		                CASE
+		                    WHEN b.sr_no_c = 'BATCH'     THEN '배치-신규직원'
+		                    WHEN b.sr_no_c = '신규메뉴 생성'   THEN '배치-신규메뉴생성'
+		                    WHEN b.sr_no_c = '비활성메뉴 활성화' THEN '배치-메뉴활성화'
+		                    WHEN b.sr_no_c = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_c LIKE 'C%'
+		                        OR
+		                            b.sr_no_c LIKE 'R%'
+		                        OR
+		                            b.sr_no_c LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_c) = 13
+		                    THEN b.sr_no_c
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_c,-- 'BATCH','신규메뉴 생성','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		                CASE
+		                	WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y' THEN ''
+		                    WHEN
+		                        e.user_nm IS NULL
+		                    AND
+		                        b.sr_no_c = b.sr_no_d
+		                    THEN '배치-퇴사'
+		                    WHEN b.sr_no_d = 'BATCH'     THEN '배치-장기미접속/부서이동'
+		                    WHEN b.sr_no_d = '활성메뉴 비활성화' THEN '배치-메뉴비활성화'
+		                    WHEN b.sr_no_d = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_d LIKE 'C%'
+		                        OR
+		                            b.sr_no_d LIKE 'R%'
+		                        OR
+		                            b.sr_no_d LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_d) = 13
+		                    THEN b.sr_no_d
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_d -- '퇴사','BATCH','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		        FROM
+		            (
+		                SELECT
+		                    user_id,
+		                    app_cd,
+		                    menu_cd,
+		                    MAX(access_dtm) AS max_access_dtm
+		                FROM
+		                    itg_user_log
+		                GROUP BY
+		                    user_id,
+		                    app_cd,
+		                    menu_cd
+		            ) a
+		            RIGHT OUTER JOIN (
+		        -------------------------------
+		                SELECT
+		                    imahc.user_id AS user_id,
+		                    imahc.app_cd AS app_cd,
+		                    imahc.menu_cd AS menu_cd,
+		                    imahc.hst_dtm_c AS hst_dtm_c,
+		                    imahc.sr_no_c AS sr_no_c,
+		                    imahd.hst_dtm_d AS hst_dtm_d,
+		                    imahd.sr_no_d AS sr_no_d
+		                FROM
+		                    (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_c,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_c
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'C'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahc
+		                    LEFT OUTER JOIN (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_d,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_d
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'D'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahd ON
+		                        imahc.user_id = imahd.user_id
+		                    AND
+		                        imahc.app_cd = imahd.app_cd
+		                    AND
+		                        imahc.menu_cd = imahd.menu_cd
+		        -------------------------------
+		            ) b ON
+		                a.user_id = b.user_id
+		            AND
+		                a.app_cd = b.app_cd
+		            AND
+		                a.menu_cd = b.menu_cd
+		            LEFT OUTER JOIN itg_menu_auth c ON
+		                b.user_id = c.user_id
+		            AND
+		                b.app_cd = c.app_cd
+		            AND
+		                b.menu_cd = c.menu_cd
+		            INNER JOIN itg_menu d ON
+		                b.app_cd = d.app_cd
+		            AND
+		                d.menu_cd = '000_000_000_000_000'
+		            LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+		            INNER JOIN itg_menu f ON
+		                b.app_cd = f.app_cd
+		            AND
+		                b.menu_cd = f.menu_cd
+		        WHERE
+		--  SUBSTR(b.hst_dtm_c,1,8) >= '20230101'
+					<if test='authYn == null or authYn == "ALL"'>
+		            (
+		                    nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y'
+		                OR
+		                    b.hst_dtm_d IS NOT NULL
+		            ) -- (권한이 있음 OR 회수일이 있음) 조건 == (권한이 없음 AND 회수일이 없음) 조건의 역 : 부여 후 회수하지 않았는데 권한없는 경우를 제외하고 조회함을 의미
+					</if>
+					<if test='authYn != null and authYn == "Y"'>
+						nvl(
+							c.view_auth_yn,
+							'N'
+						) = 'Y'
+					</if>
+					<if test='authYn != null and authYn == "N"'>
+					(
+							nvl(
+								c.view_auth_yn,
+								'N'
+							) = 'N'
+						AND
+							b.hst_dtm_d IS NOT NULL
+					)
+					</if>
+		    
+		-- ############### 필터 조건들 (일자,메뉴,부서(코드),행번,이름) ###############
+		-- 일자
+			<if test='criteria != null and criteria != "" and startDate != null and endDate != null'>
+			<choose>
+				<when test='criteria == "1"'>
+		-- 일자 - 권한부여일
+		    AND
+		        substr(b.hst_dtm_c,1,8) BETWEEN #{startDate} AND #{endDate}
+				</when>
+				<when test='criteria == "2"'>
+		-- 일자 - 최종접속일
+		    AND
+		        substr(a.max_access_dtm,1,8) BETWEEN #{startDate} AND #{endDate}
+				</when>
+				<when test='criteria == "3"'>
+		-- 일자 - 권한회수일
+		    AND
+		        CASE WHEN
+		            nvl(c.view_auth_yn,'N') = 'Y'
+		            THEN ''
+		        ELSE
+		            substr( nvl(b.hst_dtm_d,''),1,8 )
+		    END BETWEEN #{startDate} AND #{endDate}
+				</when>
+			</choose>
+			</if>
+		-- 메뉴
+			<if test='appCd != null and appCd.length != 0'>
+		             AND
+		                b.app_cd IN (
+				<foreach collection="appCd" item="item" separator=",">
+		                	#{item}
+		        </foreach>
+		                )
+		    </if>
+		
+		-- 부서
+			<if test='userDeptCd != null and userDeptCd != ""'>
+		            AND
+		                e.user_dept_cd LIKE '%' || #{userDeptCd} || '%'
+		    </if>
+			<if test='userDeptNm != null and userDeptNm != ""'>
+					AND
+						UPPER(e.user_dept_nm) LIKE '%' || UPPER(#{userDeptNm}) || '%'
+		    </if>
+		
+		-- 행번
+			<if test='userId != null and userId != ""'>
+		            AND
+		                b.user_id LIKE '%' || #{userId} || '%'
+			</if>
+		-- 직원명
+			<if test='userNm != null and userNm != ""'>
+		            AND
+		                e.user_nm LIKE '%' || #{userNm} || '%'
+		    </if>
+		-- ############### 필터 조건들 ###############
+		    )
+	</select>
+	<select id="selectAuthMartTopMenuCount" parameterType="woori.itgaudit.dto.AuditCondition" resultType="int">
+		SELECT 
+			count(*) AS count
+		FROM (
+		SELECT
+		    menu_nm_top AS menuNmTop,
+		    user_dept_cd AS userDeptCd,
+		    user_dept_nm AS userDeptNm,
+		    user_id AS userId,
+		    user_nm AS userNm,
+		    MAX(
+		        auth_yn
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ) AS authYn,
+		    MAX(
+		        hst_dtm_c
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ) AS hstDtmC,
+		    MAX(max_access_dtm) AS maxAccessDtm,
+		    MAX(
+		        hst_dtm_d
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ) AS hstDtmD,
+		    MAX(
+		        sr_no_c
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ) AS srNoC,
+		    MAX(
+		        sr_no_d
+		    ) KEEP(DENSE_RANK FIRST ORDER BY
+		        menu_cd
+		    ) AS srNoD
+		FROM
+		    (
+		        SELECT
+		            b.menu_cd,
+		            d.menu_nm AS menu_nm_top,
+		            f.menu_nm,
+		            e.user_dept_cd,
+		            e.user_dept_nm,
+		            b.user_id,
+		                CASE
+		                    WHEN b.sr_no_c = 'BATCH'     THEN '배치-신규직원'
+		                    WHEN b.sr_no_c = '신규메뉴 생성'   THEN '배치-신규메뉴생성'
+		                    WHEN b.sr_no_c = '비활성메뉴 활성화' THEN '배치-메뉴활성화'
+		                    WHEN b.sr_no_c = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_c LIKE 'C%'
+		                        OR
+		                            b.sr_no_c LIKE 'R%'
+		                        OR
+		                            b.sr_no_c LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_c) = 13
+		                    THEN b.sr_no_c
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_c,-- 'BATCH','신규메뉴 생성','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		                CASE
+		                	WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y' THEN ''
+		                    WHEN
+		                        e.user_nm IS NULL
+		                    AND
+		                        b.sr_no_c = b.sr_no_d
+		                    THEN '배치-퇴사'
+		                    WHEN b.sr_no_d = 'BATCH'     THEN '배치-장기미접속/부서이동'
+		                    WHEN b.sr_no_d = '활성메뉴 비활성화' THEN '배치-메뉴비활성화'
+		                    WHEN b.sr_no_d = 'MAIL'      THEN '메일'
+		                    WHEN (
+		                            b.sr_no_d LIKE 'C%'
+		                        OR
+		                            b.sr_no_d LIKE 'R%'
+		                        OR
+		                            b.sr_no_d LIKE 'P%'
+		                    ) AND
+		                        length(b.sr_no_d) = 13
+		                    THEN b.sr_no_d
+		                    ELSE '운영업무'
+		                END
+		            AS sr_no_d,-- '퇴사','BATCH','MAIL','sr번호','OTHERS 및 그외것들' 로 분류
+		            e.user_nm,
+		            substr(
+		                b.hst_dtm_c,
+		                1,
+		                8
+		            ) AS hst_dtm_c,
+		            substr(
+		                a.max_access_dtm,
+		                1,
+		                8
+		            ) AS max_access_dtm,
+		                CASE
+		                    WHEN nvl(
+		                        c.view_auth_yn,
+		                        'N'
+		                    ) = 'Y'THEN ''
+		                    ELSE substr(
+		                        nvl(
+		                            b.hst_dtm_d,
+		                            ''
+		                        ),
+		                        1,
+		                        8
+		                    )
+		                END
+		            AS hst_dtm_d,-- 권한만료일의 경우 권한이 존재하면 권한만료일이 표시되면 안되기 때문에 처리 (회수 후 재부여 경우의 처리)
+		            nvl(
+		                c.view_auth_yn,
+		                'N'
+		            ) AS auth_yn
+		        FROM
+		            (
+		                SELECT
+		                    user_id,
+		                    app_cd,
+		                    menu_cd,
+		                    MAX(access_dtm) AS max_access_dtm
+		                FROM
+		                    itg_user_log
+		                GROUP BY
+		                    user_id,
+		                    app_cd,
+		                    menu_cd
+		            ) a
+		            RIGHT OUTER JOIN (
+				        -------------------------------
+		                SELECT
+		                    imahc.user_id AS user_id,
+		                    imahc.app_cd AS app_cd,
+		                    imahc.menu_cd AS menu_cd,
+		                    imahc.hst_dtm_c AS hst_dtm_c,
+		                    imahc.sr_no_c AS sr_no_c,
+		                    imahd.hst_dtm_d AS hst_dtm_d,
+		                    imahd.sr_no_d AS sr_no_d
+		                FROM
+		                    (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_c,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_c
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'C'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahc
+		                    LEFT OUTER JOIN (
+		                        SELECT
+		                            user_id,
+		                            app_cd,
+		                            menu_cd,
+		                            MAX(hst_dtm) AS hst_dtm_d,
+		                            MAX(
+		                                sr_no
+		                            ) KEEP(DENSE_RANK LAST ORDER BY
+		                                hst_dtm
+		                            ) AS sr_no_d
+		                        FROM
+		                            itg_menu_auth_hist
+		                        WHERE
+		                            hst_cud = 'D'
+		                        GROUP BY
+		                            user_id,
+		                            app_cd,
+		                            menu_cd
+		                    ) imahd ON
+		                        imahc.user_id = imahd.user_id
+		                    AND
+		                        imahc.app_cd = imahd.app_cd
+		                    AND
+		                        imahc.menu_cd = imahd.menu_cd
+				        -------------------------------
+		            ) b ON
+		                a.user_id = b.user_id
+		            AND
+		                a.app_cd = b.app_cd
+		            AND
+		                a.menu_cd = b.menu_cd
+		            LEFT OUTER JOIN itg_menu_auth c ON
+		                b.user_id = c.user_id
+		            AND
+		                b.app_cd = c.app_cd
+		            AND
+		                b.menu_cd = c.menu_cd
+		            INNER JOIN itg_menu d ON
+		                b.app_cd = d.app_cd
+		            AND
+		                d.menu_cd = '000_000_000_000_000'
+		            LEFT OUTER JOIN itg_users e ON b.user_id = e.user_id
+		            INNER JOIN itg_menu f ON
+		                b.app_cd = f.app_cd
+		            AND
+		                b.menu_cd = f.menu_cd
+		        WHERE
+					1=1
+		-- ############### 필터 조건들 (메뉴,부서(코드),행번,이름) ###############
+				-- 메뉴
+			<if test='appCd != null and appCd.length != 0'>
+		             AND
+		                b.app_cd IN (
+				<foreach collection="appCd" item="item" separator=",">
+		                	#{item}
+		        </foreach>
+		                )
+			</if>
+				
+				-- 부서
+			<if test='userDeptCd != null and userDeptCd != ""'>
+		            AND
+		                e.user_dept_cd LIKE '%' || #{userDeptCd} || '%'
+			</if>
+			<if test='userDeptNm != null and userDeptNm != ""'>
+		            AND
+		                UPPER(e.user_dept_nm) LIKE '%' || UPPER(#{userDeptNm}) || '%'
+			</if>
+				-- 행번
+			<if test='userId != null and userId != ""'>
+		            AND
+		                b.user_id LIKE '%' || #{userId} || '%'
+			</if>
+				-- 직원명
+			<if test='userNm != null and userNm != ""'>
+		            AND
+		                e.user_nm LIKE '%' || #{userNm} || '%'
+			</if>
+				-- ############### 필터 조건들 ###############
+		        ORDER BY
+		            d.menu_nm,
+		            e.user_id,
+		            f.menu_cd
+		    )
+		GROUP BY
+		    menu_nm_top,
+		    user_dept_nm,
+		    user_id,
+		    user_nm,
+		    user_dept_cd
+		)
+		WHERE
+				-- ############### 필터 조건들 (권한보유여부,일자) ###############
+			<if test='authYn == null or authYn == "ALL"'>
+            (
+                    nvl(
+                        authYn,
+                        'N'
+                    ) = 'Y'
+                OR
+                    hstDtmD != '-'
+            ) -- (권한이 있음 OR 회수일이 있음) 조건 == (권한이 없음 AND 회수일이 없음) 조건의 역 : 부여 후 회수하지 않았는데 권한없는 경우를 제외하고 조회함을 의미
+			</if>
+			<if test='authYn != null and authYn == "Y"'>
+				nvl(
+					authYn,
+					'N'
+				) = 'Y'
+			</if>
+			<if test='authYn != null and authYn == "N"'>
+			(
+					nvl(
+						authYn,
+						'N'
+					) = 'N'
+				AND
+					hstDtmD != '-'
+			)
+			</if>
+				-- 일자
+			<if test='criteria != null and criteria != "" and startDate != null and endDate != null'>
+			<choose>
+				<when test='criteria == "1"'>
+				-- 일자 - 권한부여일
+				    AND
+				        hstDtmC BETWEEN #{startDate} AND #{endDate}
+				</when>
+				<when test='criteria == "2"'>
+				-- 일자 - 최종접속일
+				    AND
+				        maxAccessDtm BETWEEN #{startDate} AND #{endDate}
+				</when>
+				<when test='criteria == "3"'>
+				-- 일자 - 권한회수일
+				    AND
+				        hstDtmD BETWEEN #{startDate} AND #{endDate}
+				</when>
+			</choose>
+			</if>
+				-- ############### 필터 조건들 ###############
+	</select>
+</mapper>

@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="UserSyncMapper">
+
+	<sql id="whereAppend">
+		<!-- 우리에프아이에스:B1, 우리은행:20 -->
+		WHERE ENT_CODE in ('B1','20')
+	</sql>
+	
+	<sql id="exceptCondition1">
+		<!-- 슈퍼관리자는 삭제하지 않는다. -->
+		AND USER_TYPE != 'SS'	
+	</sql>
+		
+	<select id="selectFromUserTotalCnt" resultType="int">
+		/* UserSyncMapper.selectFromUserTotalCnt */
+		SELECT COUNT(1) AS CNT FROM ADWETL.IACC015TI
+		<include refid="whereAppend"/>
+	</select>	
+
+	<select id="selectToUserTotalCnt" resultType="int">
+		/* UserSyncMapper.selectToUserTotalCnt */
+		SELECT COUNT(USER_ID) AS CNT FROM IGBOWN.ITG_USERS
+	</select>
+
+	<update id="mergeToUser">
+		/* UserSyncMapper.mergeToUser */
+		MERGE INTO IGBOWN.ITG_USERS TO_TBL
+		USING 
+		(
+			SELECT
+				PERSON_CODE	AS	USER_ID,
+				PERSON_NAME	AS	USER_NM,
+				ENT_NAME	AS	USER_COM_DIS,
+				UNIT_CODE	AS	USER_DEPT_CD,
+				UNIT_NAME	AS	USER_DEPT_NM,
+				PSTN_CODE	AS	USER_LEVEL_CD,
+				PSTN_NAME	AS	USER_LEVEL_NM,
+				EMAIL		AS	USER_EMAIL,
+				'UR'		AS	USER_TYPE,
+				'SYSTEM'	AS	FST_SYN_ID,
+				SYSDATE		AS	FST_SYN_DTM,
+				'SYSTEM'	AS	LST_SYN_ID,
+				SYSDATE		AS	LST_SYN_DTM	
+			FROM 
+				ADWETL.IACC015TI
+			<include refid="whereAppend"/>
+		) FROM_TBL
+		ON (TO_TBL.USER_ID = FROM_TBL.USER_ID)
+		WHEN NOT MATCHED THEN
+			INSERT (
+				USER_ID,
+				USER_NM,
+				USER_COM_DIS,
+				USER_DEPT_CD,
+				USER_DEPT_NM,
+				USER_LEVEL_CD,
+				USER_LEVEL_NM,
+				USER_EMAIL,
+				USER_TYPE,
+				FST_SYN_ID,
+				FST_SYN_DTM,
+				LST_SYN_ID,
+				LST_SYN_DTM
+			) VALUES (
+				FROM_TBL.USER_ID,
+				FROM_TBL.USER_NM,
+				FROM_TBL.USER_COM_DIS,
+				FROM_TBL.USER_DEPT_CD,
+				FROM_TBL.USER_DEPT_NM,
+				FROM_TBL.USER_LEVEL_CD,
+				FROM_TBL.USER_LEVEL_NM,
+				FROM_TBL.USER_EMAIL,
+				'UR',
+				'SYSTEM',
+				TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS'),
+				'SYSTEM',
+				TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+			)
+		WHEN MATCHED THEN
+			UPDATE
+			SET   
+				TO_TBL.USER_NM = FROM_TBL.USER_NM,
+				TO_TBL.USER_COM_DIS = FROM_TBL.USER_COM_DIS,
+				TO_TBL.USER_DEPT_CD = FROM_TBL.USER_DEPT_CD,
+				TO_TBL.USER_DEPT_CD_PVDT = TO_TBL.USER_DEPT_CD,
+				TO_TBL.USER_DEPT_NM = FROM_TBL.USER_DEPT_NM,
+				TO_TBL.USER_LEVEL_CD = FROM_TBL.USER_LEVEL_CD,
+				TO_TBL.USER_LEVEL_NM = FROM_TBL.USER_LEVEL_NM,
+				TO_TBL.USER_EMAIL = FROM_TBL.USER_EMAIL,
+				TO_TBL.LST_SYN_ID = 'SYSTEM',
+				TO_TBL.LST_SYN_DTM = TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')
+	</update>
+
+	<insert id="insertMenuAuthHstBeforeDelete">
+		/* UserSyncMapper.insertMenuAuthHstBeforeDelete */
+		INSERT INTO ITG_MENU_AUTH_HIST
+		SELECT 
+			'D' AS HST_CUD,
+			'SYSTEM' AS HST_ID,
+			TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS') AS HST_DTM,
+			APP_CD,
+			MENU_CD,
+			USER_ID,
+			GRP_ID,
+			'N'									AS VIEW_AUTH_YN,
+			'N'									AS EDIT_AUTH_YN,
+ 			SR_NO,
+			'사용자 정보 삭제에 따른 권한 삭제'			AS SR_DES
+		FROM 
+			ITG_MENU_AUTH
+		WHERE 
+			USER_ID IN (
+				SELECT USER_ID FROM IGBOWN.ITG_USERS
+				WHERE USER_ID NOT IN (
+				    SELECT PERSON_CODE FROM ADWETL.IACC015TI
+				    <include refid="whereAppend"/>
+				)
+				<include refid="exceptCondition1"/>
+			)	
+	</insert>
+
+	<delete id="deleteToUser">
+		/* UserSyncMapper.deleteToUser */
+		DECLARE
+
+		BEGIN
+			<!-- IGBOWN.ITG_USERS 삭제 -->
+			DELETE FROM IGBOWN.ITG_USERS
+			WHERE USER_ID NOT IN (
+				SELECT PERSON_CODE FROM ADWETL.IACC015TI
+				<include refid="whereAppend"/>
+			)
+			<include refid="exceptCondition1"/>
+			;
+			<!-- ITG_MENU_AUTH 삭제 -->
+			DELETE FROM ITG_MENU_AUTH
+			WHERE USER_ID IN (
+				SELECT A.USER_ID
+				FROM (
+					SELECT 
+				    	DISTINCT(USER_ID)
+				    FROM ITG_MENU_AUTH
+				    WHERE USER_ID NOT IN (
+				        SELECT PERSON_CODE FROM ADWETL.IACC015TI
+				        <include refid="whereAppend"/>
+				    ) AND GRP_ID = 0
+				) A, 
+				IGBOWN.ITG_USERS B
+				WHERE A.USER_ID = B.USER_ID(+)
+				AND (B.USER_TYPE IS NULL OR B.USER_TYPE != 'SS')
+			)
+			;
+		END;
+	</delete>
+	
+	
+	
+	
+	
+	
+	
+	<select id="selectNewUserTotalCnt" resultType="int">
+		/* UserSyncMapper.selectNewUserTotalCnt */
+		SELECT COUNT(PERSON_CODE) AS CNT FROM ADWETL.IACC015TI
+		<include refid="whereAppend"/>
+		AND PERSON_CODE NOT IN ( SELECT USER_ID FROM IGBOWN.ITG_USERS ) 
+	</select>	
+	
+	<insert id="insertDefaultAuthForNewUser" parameterType="woori.itgmenu.service.MenuAuthHstVO">
+		/* UserSyncMapper.insertDefaultAuthForNewUser */
+		-- SET serveroutput ON;
+		DECLARE
+		BEGIN
+		
+			<!-- 신규유저 사번 추출 -->
+			FOR person IN (
+				SELECT PERSON_CODE FROM ADWETL.IACC015TI WHERE ENT_CODE in ('B1','20') AND  PERSON_CODE NOT IN ( SELECT USER_ID FROM IGBOWN.ITG_USERS )
+			)
+		    LOOP
+				-- dbms_output.put_line( person.PERSON_CODE );		
+		
+				<!-- 이슈알럿사용자(wpbdalertuser) 권한저장 -->
+				INSERT INTO ITG_MENU_AUTH (
+					APP_CD,
+					MENU_CD,
+					USER_ID,
+					GRP_ID,
+					AUTH_TGT,
+					ADM_YN,
+					VIEW_GRAY_YN,
+					EDIT_GRAY_YN,
+					VIEW_AUTH_YN,
+					EDIT_AUTH_YN,
+					SR_NO,
+					SR_DES,
+					FST_CRE_ID,
+					FST_CRE_DTM,
+					LST_CHG_ID,
+					LST_CHG_DTM
+				)		  
+				SELECT 
+					APP_CD,
+					MENU_CD,
+					person.PERSON_CODE						AS USER_ID,
+					0										AS GRP_ID,
+					'USER'									AS AUTH_TGT,
+					'N'										AS ADM_YN,
+					'N'										AS VIEW_GRAY_YN,
+					'N'										AS EDIT_GRAY_YN,
+					'Y'										AS VIEW_AUTH_YN,
+					'N'										AS EDIT_AUTH_YN,
+					'R102009248750'							AS SR_NO,
+					'최초 이슈얼럿 일괄 권한 부여'			AS SR_DES,
+					'SYSTEM'								AS FST_CRE_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS FST_CRE_DTM,
+					'SYSTEM'								AS LST_CHG_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS LST_CHG_DTM
+				FROM ITG_MENU 
+				WHERE APP_CD = 'wpbdalertuser'
+				ORDER BY MENU_CD ASC; 
+
+				<!-- 사용자권한이력저장 -->
+				INSERT INTO ITG_MENU_AUTH_HIST
+				SELECT 
+					'C'										AS HST_CUD,
+					'SYSTEM'								AS HST_ID,
+					TO_CHAR(SYSDATE,'YYYYMMDDHH24MISS')		AS HST_DTM,			
+					APP_CD,
+					MENU_CD,
+					person.PERSON_CODE						AS USER_ID,
+					0										AS GRP_ID,
+					'Y'										AS VIEW_AUTH_YN,
+					'N'										AS EDIT_AUTH_YN,
+					'R102009248750'							AS SR_NO,
+					'최초 이슈얼럿 일괄 권한 부여'			AS SR_DES
+				FROM ITG_MENU 
+				WHERE APP_CD = 'wpbdalertuser'
+				ORDER BY MENU_CD ASC;
+			END LOOP;
+		END;		
+	</insert>	
+	
+	
+</mapper> 

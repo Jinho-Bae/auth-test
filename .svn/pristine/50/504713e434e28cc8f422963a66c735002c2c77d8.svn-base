@@ -1,0 +1,64 @@
+# active = local | dev | prd
+active=prd
+# 빅 인사이트 메인
+bigmain.url=https://biginsight.woorifg.com
+# 통합 권한 관리
+authmgr.url=https://biginsight.woorifg.com:8180
+# 운영 하둡 관리 / ILM 포털
+etlmgr.url=https://biginsight.woorifg.com:8150
+# AI 허브 관리
+aimgr.url=https://aiinsight.woorifg.com:8213
+# Issue Alert 관리
+alertmgr.url=https://biginsight.woorifg.com:8230
+# 분석 하둡 관리
+anlmgr.url=https://biginsight.woorifg.com:8160
+# AI 서비스 목록 (권한API - 장기미접속자 조회 시 분기 처리용)
+AIServices=ai_mdl_anls,app_rvw,frg_fi_news,ai_mgr
+
+pageUnit=10
+pageSize=10
+dept=B1H44
+dataFileRoot=/data/etl_data/
+sftp.host.enc1=BBnC+gGr6+ZrUOA/QWLg2w==
+sftp.host.enc2=hsT189uvTreATYW4FaNxow==
+sftp.host.host=10.233.41.46
+etlLogTerm=90
+edwAmountVerifyTerm=120
+edwRowVerifyTerm=120
+etlCmdRun=90
+metaCsvFileNm=metaCsvFile.zip
+metaCsvFileRoot=/app/meta_data/
+metaCsvFileVer=/app/meta_data/ver/
+masterUserId=20201065,20201060,20201155,20201122,20200227
+masterUser=MASTER
+adminUser=ADMIN
+serverIdEtl=wbdetl
+serverIdPidi=pidi
+sshKeyGen=/jeus/.ssh/id_rsa
+hiveLoadTypeFileNm=hive_load_type.tsv
+metaInfoFileNm=meta_info.csv
+batchJobIp=10.233.68.83
+wibeeIp=10.225.205.101
+wibeePort=3000
+wibeeId=WBTL0031
+wibeePwd=WBTL0031
+wibeeCompCd=010001
+wibeePlaceCd=B1H44
+wibeeBizId1=IUB
+wibeeBizId2=IGB
+wibeecallback=15995000
+wibeeUserId=20201060
+wibeeTemplateCd1=2001I001
+wibeeTemplateCd2=2001I002
+wibeeSendNo=OLO49PB12ptLg7YKjmqPY9cb5/y4FzC+IDzFXREajL2QbwU6Kx7zpAmu2cZj14V22WnDW8UQUm8yBChYl4WJMoPRlX0DXGUKoW8G3zNDxSE=
+nifiUrl1=http://10.233.68.78:9605/contentListener
+nifiUrl2=http://10.233.68.80:9605/contentListener
+nifiUrl3=http://10.233.68.81:9605/contentListener
+userAuthBigInsight=bigInsight
+menuAuthAll=ALL
+menuAuthBig=BIG
+menuAuthIlm=ILM
+wibeeMsgSrv1=[\uBE45\uB370\uC774\uD130 \uC11C\uBE44\uC2A4]
+wibeeMsgSrv2= \uC758 \uC0C1\uD0DC\uB97C \uD655\uC778\uD558\uC2DC\uAE30 \uBC14\uB78D\uB2C8\uB2E4.
+wibeeMsgEtl1=[\uBE45\uB370\uC774\uD130 ETL]
+wibeeMsgEtl2= \uB97C \uD655\uC778\uD558\uC2DC\uAE30 \uBC14\uB78D\uB2C8\uB2E4.

@@ -1,0 +1,28 @@
+/**
+ * @Since 2017-07-05 오후 9:35:20 Copyright © Saltlux, Inc. All Rights Reserved.
+ */
+package woori.userslog.service.impl;
+
+import javax.annotation.Resource;
+
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+
+import woori.userslog.service.UsersLogServiceVO;
+
+@Repository
+public class UsersLogMapper{
+	
+	@Autowired
+	@Resource(name="sqlSessionTemplateForBdsauth")
+	private SqlSessionTemplate sqlSession;
+	
+    public int insertUsersLog(UsersLogServiceVO logVO) {
+        return sqlSession.insert("UsersLogMapper.insertUsersLog", logVO);
+    }
+    
+    public int insertUsersLogNew(UsersLogServiceVO logVO) {
+        return sqlSession.insert("UsersLogMapper.insertUsersLogNew", logVO);
+    }    
+}

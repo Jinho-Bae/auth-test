@@ -1,0 +1,54 @@
+/**
+ * @Since 2017-07-06 오전 10:20:14 Copyright © Saltlux, Inc. All Rights Reserved.
+ */
+package woori.userslog.service.impl;
+
+import javax.annotation.Resource;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import woori.userslog.service.UsersLogService;
+import woori.userslog.service.UsersLogServiceVO;
+
+
+@Service("usersLogService")
+public class UsersLogServiceImpl implements UsersLogService
+{
+	private static final Logger logger = LoggerFactory.getLogger(UsersLogServiceImpl.class);
+
+	@Autowired
+	@Resource(name="usersLogMapper")
+	private UsersLogMapper usersLogMapper;
+
+	@Override
+	public int insertUsersLog(UsersLogServiceVO logVO) {
+		int result = 0;
+		try{
+			result = usersLogMapper.insertUsersLog(logVO);
+			
+		} catch (Exception e){
+			result = -1;
+			logger.error(e.getMessage(), e);
+		}
+
+		return result;
+	}
+
+	@Override
+	public int insertUsersLogNew(UsersLogServiceVO logVO) {
+		int result = 0;
+		try{
+			result = usersLogMapper.insertUsersLogNew(logVO);
+			
+		} catch (Exception e){
+			result = -1;
+			logger.error(e.getMessage(), e);
+		}
+
+		return result;
+	}	
+	
+}
